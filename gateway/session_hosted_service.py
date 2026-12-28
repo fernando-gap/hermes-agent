@@ -293,7 +293,7 @@ class CanonicalHostedRoomService(HostedControls, HostedRoomService):
                 return authority_persistence(self.authority).hosted_rooms.member_authorized(
                     guard(identity, generation), epoch=self.authority.epoch, operation=operation)
             principal = SessionActor(owner, self.authority.profile_id,
-                frozenset({'session:create', 'session:read', 'session:submit', 'session:control', 'session:approve'}),
+                frozenset({'session:create', 'session:read', 'session:submit', 'session:control', 'session:approve', 'session:respond'}),
                 'hosted:' + binding.room_id + ':' + member)
             self.member_rpcs[key] = HostedRoomAuthorityRPC(self.authority, self.loop,
                 room_id=binding.room_id, member_id=member, profile=profile, principal=principal, authorize=authorize,
@@ -371,13 +371,20 @@ class CanonicalHostedRoomService(HostedControls, HostedRoomService):
             raise retired_attempt_conflict()
         return task
 
+    def clarify(self, *, session_id, request_id, answer):
+        return _prompt_rpc(self.member_rpcs, session_id).clarify(session_id=session_id, request_id=request_id, answer=answer)
+
     def approve(self, *, session_id, request_id, choice):
-        # A cross-profile owner transport has no ref until create/resume/resolve_exact; skip it.
-        rpc = next((r for r in self.member_rpcs.values()
-                    if getattr(getattr(r, 'ref', None), 'session_id', None) == session_id), None)
-        if rpc is None:
-            raise AuthorityRefusal('permission_denied')
-        return rpc.approve(session_id=session_id, request_id=request_id, choice=choice)
+        return _prompt_rpc(self.member_rpcs, session_id).approve(session_id=session_id, request_id=request_id, choice=choice)
+
+
+def _prompt_rpc(member_rpcs, session_id):
+    # A cross-profile owner transport has no ref until create/resume/resolve_exact; skip it.
+    rpc = next((r for r in member_rpcs.values()
+                if getattr(getattr(r, 'ref', None), 'session_id', None) == session_id), None)
+    if rpc is None:
+        raise AuthorityRefusal('permission_denied')
+    return rpc
 
 
 async def ensure_hosted_service(runner):

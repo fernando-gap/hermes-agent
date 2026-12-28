@@ -1174,6 +1174,13 @@ class HostedRoomRuntime:
                 "execution_generation": int(task["execution_generation"]),
                 "run_id": info.get("run_id"), "session_id": session_id,
                 "request_id": safe_approval.get("request_id"), "approval": safe_approval}
+        elif isinstance(question := info.get("pending_clarify"), Mapping) and (
+                info.get("task_id") == task["identity"].task_id
+                and info.get("execution_generation") == task["execution_generation"]):
+            action = {
+                "kind": "clarify", "task_id": task["identity"].task_id,
+                "execution_generation": int(task["execution_generation"]), "session_id": session_id,
+                "request_id": question.get("request_id"), "clarify": dict(question)}
         self.pending_action(task["identity"].room_id, _member_id(task), action)
 
     def _retry_stopping_tasks(self, binding: HostedRoomBinding, lease: DriverLease) -> bool:

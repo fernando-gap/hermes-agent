@@ -33,6 +33,7 @@ GROUP_METHODS = {
     'groups.retry': 'session:control',
     'groups.discard': 'session:control',
     'groups.approve': 'session:approve',
+    'groups.clarify': 'session:respond',
     'groups.peer.register': 'session:control',
     'groups.peer.invite': 'session:operator',
     'groups.peer.revoke': 'session:operator',
@@ -59,6 +60,7 @@ _FIELDS = {
     'groups.continue': {'room_id', 'discussion_event_id'},
     'groups.retry': {'room_id', 'member_id', 'task_id', 'execution_generation'},
     'groups.discard': {'room_id', 'member_id', 'task_id', 'execution_generation'},
+    'groups.clarify': {'room_id', 'member_id', 'task_id', 'execution_generation', 'request_id', 'answer'},
     'groups.approve': {'room_id', 'member_id', 'task_id', 'execution_generation',
                        'choice', 'request_id'},
     'groups.peer.register': {'room_id', 'member_id', 'target_url', 'target_profile', 'grant', 'catalog',
@@ -220,7 +222,7 @@ def _group(authority, actor, method, params, *, host_scope=False):
             service = None
 
     execution_methods = {'groups.send', 'groups.stop', 'groups.continue', 'groups.retry', 'groups.discard',
-                         'groups.approve'}
+                         'groups.approve', 'groups.clarify'}
     owner = None
     if getattr(authority, 'hosted_room_service', None) is not None and 'room_id' in params:
         if room_authorizer is None:
@@ -429,6 +431,17 @@ def _execution_control(service, method, params):
                         ('status', 'execution_generation', 'cancel_generation')})
         return {'discarded' if method == 'groups.discard' else 'retried': True, 'task': receipt}
 
+    def clarify():
+        if (type(params.get('execution_generation')) is not int or params['execution_generation'] < 1
+                or not all(isinstance(params.get(k), str) and params[k]
+                           for k in ('member_id', 'task_id', 'request_id'))
+                or not isinstance(params.get('answer'), str) or len(params['answer']) > 16384):
+            raise AuthorityRefusal('invalid_params')
+        try:
+            return {'result': service.clarify_room_task(**params)}
+        except RuntimeError as exc:
+            raise AuthorityRefusal('stale_generation') from exc
+
     def approve():
         if (type(params.get('execution_generation')) is not int
                 or params['execution_generation'] < 1
@@ -451,6 +464,7 @@ def _execution_control(service, method, params):
         'groups.retry': attempt_control,
         'groups.discard': attempt_control,
         'groups.approve': approve,
+        'groups.clarify': clarify,
     }
     return handlers[method]()
 

@@ -953,6 +953,30 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
             const member = memberById.get(action.member_id)
             const name = member ? canonicalMemberName(member) : action.member_id
 
+            if (action.kind === 'clarify' && action.clarify && action.request_id && methods?.has('groups.clarify')) {
+              const { request_id, member_id, task_id, execution_generation, clarify } = action
+
+              return <div data-pending-action="clarify" key={JSON.stringify([member_id, task_id, execution_generation, request_id])}>
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  {avatarFor(member?.profile || member_id, 24, member)}{name}
+                </div>
+                <sdk.ClarifyToolPending
+                  onAnswered={() => {}}
+                  onRoomAnswer={async answer => {
+                    await canonicalGroupRequest(binding, 'groups.clarify', {
+                      room_id: binding.roomId, member_id, task_id, execution_generation, request_id, answer
+                    })
+                    if (alive.current) {void refreshAfterChange().catch(e => setReadError(readFailure(e)))}
+                  }}
+                  request={{ requestId: request_id, sessionId: null, questions: [{
+                    qid: request_id, question: clarify.question, choices: clarify.choices ?? null,
+                    multiSelect: clarify.multi_select === true
+                  }] }}
+                  undelivered={false}
+                />
+              </div>
+            }
+
             return <CanonicalPendingCard action={action} avatar={avatarFor(member?.profile || action.member_id, 24, member)} busy={busy}
               key={`${action.kind}:${action.task_id}:${action.execution_generation}`} labels={labels} methods={methods} name={name}
               onAct={act} onDiscard={() => setDiscard({ ...action })}

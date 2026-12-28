@@ -125,7 +125,7 @@ class LocalSessionAdapter(BasePlatformAdapter):
     def _unanswerable_clarify(self, chat_id):
         """Why no one can answer a question asked in this chat now, or None to ask it.
 
-        Hosted rooms (controls expose approvals only) and forwarded A2A conversations (the
+        Hosted rooms route prompts through their running owner. Forwarded A2A conversations (the
         author is a remote peer with no prompt surface) never have an answering viewer. Any
         other chat can be answered by an attached viewer holding ``session:respond``; with none
         attached, a producer turn (Bot Chat DM, plugin/heartbeat injection) declines, while a
@@ -135,7 +135,11 @@ class LocalSessionAdapter(BasePlatformAdapter):
             return None
         from gateway.session_a2a import is_forward_policy
         if policy.source == 'bot_room':
-            return 'Clarification is unavailable in hosted rooms'
+            live = self.authority.sessions.get(chat_id)
+            if live is not None and live.event_stream.room_generation is not None and (
+                    self.authority.executing.get(chat_id) == live.event_stream.room_generation):
+                return None
+            return 'Clarification is unavailable without a running room turn'
         if is_forward_policy(policy):
             return 'Clarification is unavailable to a forwarded peer'
         live = self.authority.sessions.get(chat_id)

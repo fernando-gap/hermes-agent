@@ -58,6 +58,10 @@ class RoomService:
     def discard_room_task(self, **params):
         return self.retry_room_task(**params)
 
+    def clarify_room_task(self, **params):
+        self.calls.append(('clarify', params))
+        return {'status': 'resolved'}
+
     def approve_room_task(self, room_id, *, member_id, task_id, execution_generation,
                           choice, request_id=None):
         self.calls.append(('approve', room_id, member_id, task_id, execution_generation,
@@ -113,6 +117,11 @@ def test_execution_controls_preserve_native_wire_and_exact_task_identity(tmp_pat
             assert approved['result'] == {'approved': True, 'result': {'resolved': 'approval-exact'}}
             assert service.calls[-1] == ('approve', 'owned', 'one', 'task-exact', 3,
                                         'once', 'approval-exact')
+            question = dict(room_id='owned', member_id='one', task_id='task-exact', execution_generation=3,
+                            answer='Paris', request_id='question-exact')
+            answered = await call('groups.clarify', **question)
+            assert answered['result'] == {'result': {'status': 'resolved'}}
+            assert service.calls[-1] == ('clarify', question)
             disbanded = await call('groups.disband', room_id='owned', cancel_id='disband-exact')
             assert 'result' in disbanded, disbanded
             assert service.calls[-2:] == [('stop', 'owned', 'disband-exact', True), ('revoke', 'owned')]
@@ -136,6 +145,8 @@ def test_execution_controls_reject_foreign_actor_profile_room_and_unready_servic
                 'groups.stop': {'cancel_id': 'cancel'},
                 'groups.retry': {'task_id': 'task'},
                 'groups.discard': {'task_id': 'task', 'member_id': 'one', 'execution_generation': 1},
+                'groups.clarify': {'member_id': 'one', 'task_id': 'task',
+                                   'execution_generation': 1, 'request_id': 'question', 'answer': 'yes'},
                 'groups.approve': {'member_id': 'one', 'task_id': 'task',
                                    'execution_generation': 1, 'request_id': 'approval', 'choice': 'once'},
             }

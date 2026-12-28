@@ -1213,6 +1213,24 @@
       }
     },
     {
+      "name": "groups.clarify",
+      "summary": "Answer one pending member question. An empty answer skips it.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/GroupsClarifyParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GroupsClarifyResult"
+        }
+      }
+    },
+    {
       "name": "groups.context",
       "summary": "Set one hosted room's purpose and shared notes; members see them from the next message.",
       "params": [
@@ -23166,6 +23184,72 @@
           }
         },
         "title": "GroupsChangedPayload",
+        "type": "object"
+      },
+      "GroupsClarifyParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "room_id": {
+            "title": "Room Id",
+            "type": "string"
+          },
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "execution_generation": {
+            "title": "Execution Generation",
+            "type": "integer"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "member_id",
+          "task_id",
+          "execution_generation",
+          "request_id",
+          "answer"
+        ],
+        "title": "GroupsClarifyParams",
+        "type": "object"
+      },
+      "GroupsClarifyResult": {
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "additionalProperties": true,
+            "title": "Result",
+            "type": "object"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "GroupsClarifyResult",
         "type": "object"
       },
       "GroupsContextParams": {
@@ -59235,6 +59319,24 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/RoomAttachment"
+        }
+      }
+    },
+    {
+      "name": "groups.clarify",
+      "summary": "Answer one pending member question. An empty answer skips it.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/GroupsClarifyParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GroupsClarifyResult"
         }
       }
     },

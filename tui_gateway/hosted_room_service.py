@@ -1329,14 +1329,23 @@ class HostedRoomService:
     def approve_room_task(
         self, room_id: str, *, member_id: str, task_id: str, execution_generation: int,
         choice: str, request_id: str | None = None) -> Mapping[str, Any]:
-        """Resolve one exact local or peer approval and wake room observation."""
+        return self._resolve_room_prompt(room_id, member_id, task_id, execution_generation,
+                                         request_id, "approval", choice)
+
+    def clarify_room_task(self, room_id: str, *, member_id: str, task_id: str, execution_generation: int,
+                          answer: str, request_id: str) -> Mapping[str, Any]:
+        return self._resolve_room_prompt(room_id, member_id, task_id, execution_generation,
+                                         request_id, "clarify", answer)
+
+    def _resolve_room_prompt(self, room_id, member_id, task_id, execution_generation, request_id, kind, value):
+        """Resolve one exact pending prompt under the same fence as Stop."""
         room_id = hosted_rooms._room_id(room_id)
         key = (room_id, member_id)
         route, client = self.peer_routes.get(key), self.peer_clients.get(key)
         requested_approval_id = str(request_id or "")
 
         def matches(pending: Mapping[str, Any] | None) -> bool:
-            return pending is not None and (
+            return pending is not None and pending.get("kind", "approval") == kind and (
                 str(pending.get("request_id") or ""), pending.get("task_id"),
                 int(pending.get("execution_generation") or 0),
             ) == (requested_approval_id, task_id, execution_generation)
@@ -1351,11 +1360,16 @@ class HostedRoomService:
                 if (member_id, task_id, execution_generation) not in live:
                     self._pending_actions.pop(key, None)
                     raise RuntimeError("room approval is no longer pending")
-            if choice not in {"once", "deny"}:
-                raise RuntimeError("room approval choice must be once or deny")
-            result = self._dispatch_approval(
-                route, client, action, task_id=task_id, execution_generation=execution_generation,
-                request_id=requested_approval_id, choice=choice)
+            if kind == "clarify":
+                if route is not None or not action.get("session_id"):
+                    raise RuntimeError("room question target is unavailable")
+                result = self.rpc.clarify(session_id=action["session_id"], request_id=request_id, answer=value)
+            else:
+                if value not in {"once", "deny"}:
+                    raise RuntimeError("room approval choice must be once or deny")
+                result = self._dispatch_approval(
+                    route, client, action, task_id=task_id, execution_generation=execution_generation,
+                    request_id=requested_approval_id, choice=value)
             with self._policy_lock, self._state_lock:
                 if matches(self._pending_actions.get(key)):
                     self._pending_actions.pop(key, None)

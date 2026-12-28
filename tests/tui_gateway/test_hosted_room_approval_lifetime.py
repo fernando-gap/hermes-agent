@@ -324,3 +324,21 @@ def test_allow_paused_after_its_live_read_cannot_answer_after_a_concurrent_stop(
     assert statuses_at_dispatch in ([], ["running"]), (statuses_at_dispatch, result)
     assert driver.get_task(service.store, task["identity"], placement="profile")["status"] == "stopping"
     assert ("room", "ops") not in service._pending_actions
+
+
+def test_clarify_is_bound_to_the_room_member_attempt_and_prompt(pending_approval, monkeypatch):
+    service, task, _ = pending_approval
+    coords = dict(task_id=task['identity'].task_id, execution_generation=task['execution_generation'])
+    service.runtime._report_pending_action(task, session_id='ops-session', info={
+        **coords, 'pending_clarify': {'request_id': 'q', 'question': 'Where?', 'choices': ['Rome', 'Paris']}})
+    question, = service.status('room')['pending_actions']
+    assert question['kind'] == 'clarify' and question['member_id'] == 'ops'
+    answers = []
+    monkeypatch.setattr(service.rpc, 'clarify', lambda **kw: answers.append(kw) or {'status': 'resolved'}, raising=False)
+    with pytest.raises(RuntimeError):
+        service.approve_room_task('room', member_id='ops', request_id='q', choice='once', **coords)
+    with pytest.raises(RuntimeError):
+        service.clarify_room_task('room', member_id='ops', request_id='old', answer='Rome', **coords)
+    service.clarify_room_task('room', member_id='ops', request_id='q', answer='Paris', **coords)
+    assert answers == [dict(session_id='ops-session', request_id='q', answer='Paris')]
+    assert not service.status('room')['pending_actions']

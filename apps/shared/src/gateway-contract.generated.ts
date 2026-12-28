@@ -5390,6 +5390,18 @@ export interface RoomAttachmentBytes {
   data_base64: string
   [key: string]: unknown
 }
+export interface GroupsClarifyParams {
+  profile?: string | null
+  room_id: string
+  member_id: string
+  task_id: string
+  execution_generation: number
+  request_id: string
+  answer: string
+}
+export interface GroupsClarifyResult {
+  result: Record<string, unknown>
+}
 export interface GroupsDiscardParams {
   profile?: string | null
   room_id: string
@@ -7545,6 +7557,8 @@ export interface RpcMethods {
   'groups.attachment.upload': { params: GroupsAttachmentUploadParams; result: RoomAttachment }
   /** Describe the hosted-room protocol implemented by this gateway. */
   'groups.capabilities': { params: GroupsCapabilitiesParams; result: GroupsCapabilitiesResult }
+  /** Answer one pending member question. An empty answer skips it. */
+  'groups.clarify': { params: GroupsClarifyParams; result: GroupsClarifyResult }
   /** Set one hosted room's purpose and shared notes; members see them from the next message. */
   'groups.context': { params: GroupsContextParams; result: GroupsContextResult }
   /** Grant a discussion paused at its cap (room.activity bounded) one more budget; writes room.continued. */
@@ -8043,6 +8057,7 @@ export const RPC_METHODS = [
   'groups.attachment.download',
   'groups.attachment.upload',
   'groups.capabilities',
+  'groups.clarify',
   'groups.context',
   'groups.continue',
   'groups.create',
@@ -8292,6 +8307,8 @@ export interface CanonicalRpcMethods {
   'groups.attachment.download': { params: GroupsAttachmentDownloadParams; result: RoomAttachmentBytes }
   /** Store one attachment for a later groups.send manifest (idempotent per upload_id). */
   'groups.attachment.upload': { params: GroupsAttachmentUploadParams; result: RoomAttachment }
+  /** Answer one pending member question. An empty answer skips it. */
+  'groups.clarify': { params: GroupsClarifyParams; result: GroupsClarifyResult }
   'groups.create': { params: CanonicalRoomCreateParams; result: GroupsCreateResult }
   /** Discard one indeterminate room task after explicit user confirmation. */
   'groups.discard': { params: GroupsDiscardParams; result: GroupsDiscardResult }
@@ -8403,6 +8420,7 @@ export const CANONICAL_RPC_METHODS = [
   'groups.approve',
   'groups.attachment.download',
   'groups.attachment.upload',
+  'groups.clarify',
   'groups.create',
   'groups.discard',
   'groups.list_all',

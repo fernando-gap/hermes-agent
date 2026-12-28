@@ -18,6 +18,7 @@ vi.mock('@hermes/plugin-sdk', async () => {
     atom,
     useValue: useStore,
     ConfirmDialog,
+    ClarifyToolPending: (await import('@/components/assistant-ui/clarify/pending')).ClarifyToolPending,
     useQuery: (await import('@tanstack/react-query')).useQuery,
     useI18n: () => ({ t: en }),
     usePluginI18n: () => (key: string) =>
@@ -1822,4 +1823,26 @@ it('clears the stop notice only once the gateway reports no work still stopping'
   view.rerender(<CanonicalGroupWorkspace binding={binding} visible={false} />)
   view.rerender(<CanonicalGroupWorkspace binding={binding} visible />)
   await waitFor(() => expect(screen.queryByText(CANONICAL_GROUP_LOCALES.en.stopped)).toBeNull())
+})
+
+it.each([false, true])('answers the exact room question without sending a new message (skip %s)', async skip => {
+  const coords = { member_id: 'ops', task_id: 'task', execution_generation: 3, request_id: 'question-1' }
+  const action = { ...coords, kind: 'clarify', clarify: { question: 'Which city?', choices: ['Rome', 'Paris'] } }
+  let pending = true
+  request.mockImplementation(async (_route, method) => {
+    if (method === 'groups.capabilities') {return { methods: ['groups.clarify'] }}
+    if (method === 'groups.state') {return { room: { name: 'Team' }, driver_status: { pending_actions: pending ? [action] : [] } }}
+    if (method === 'groups.clarify') {pending = false}
+    return { events: [] }
+  })
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'cities' }} />)
+  const card = (await screen.findByText('Which city?')).closest<HTMLElement>('[data-pending-action="clarify"]')!
+  expect(card.textContent).toContain('ops')
+  if (!skip) {fireEvent.click(within(card).getByText('Paris'))}
+  fireEvent.click(within(card).getByRole('button', { name: skip ? 'Skip' : /Confirm and continue/ }))
+  await waitFor(() => expect(screen.queryByText('Which city?')).toBeNull())
+  expect(request.mock.calls.filter(call => call[1] === 'groups.clarify').map(call => call[2])).toEqual([
+    { ...coords, room_id: 'cities', profile: 'team', answer: skip ? '' : 'Paris' }
+  ])
+  expect(request.mock.calls.some(call => call[1] === 'groups.send')).toBe(false)
 })

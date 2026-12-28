@@ -79,11 +79,13 @@ function useClarifyStage(requestId: string | undefined, questions: ClarifyQuesti
 export function ClarifyToolPending({
   fromArgs,
   onAnswered,
+  onRoomAnswer,
   request,
   undelivered
 }: {
   fromArgs?: ClarifyArgs
   onAnswered: () => void
+  onRoomAnswer?: (answer: string) => Promise<void>
   request: ClarifyRequest | null
   undelivered: boolean
 }) {
@@ -195,7 +197,26 @@ export function ClarifyToolPending({
   const answeredCount = questions.filter(q => stagedAnswer(q) !== null).length
   const canConfirm = answeredCount > 0
 
+  // Room prompts are single questions owned by a particular member. They must
+  // never register with, clear or answer the foreground session's prompt store.
+  const answerRoom = useCallback(async (answer: string) => {
+    if (!onRoomAnswer) {return}
+    setSubmitting(true)
+    try {
+      await onRoomAnswer(answer)
+      triggerHaptic('submit')
+    } catch (error) {
+      notifyError(error, copy.sendFailed)
+      setSubmitting(false)
+    }
+  }, [copy, onRoomAnswer])
+
   const confirmAll = useCallback(async () => {
+    if (onRoomAnswer && questions.length === 1) {
+      const answer = stagedAnswer(questions[0])
+      if (answer !== null) {await answerRoom(answer)}
+      return
+    }
     if (!request || !gateway) {
       notifyError(
         new Error(request ? copy.gatewayDisconnected : copy.notReady),
@@ -223,7 +244,7 @@ export function ClarifyToolPending({
       notifyError(error, copy.sendFailed)
       setSubmitting(false)
     }
-  }, [copy, gateway, onAnswered, questions, request, stagedAnswer])
+  }, [answerRoom, copy, gateway, onAnswered, onRoomAnswer, questions, request, stagedAnswer])
 
   const touched = useClarifyActivity(gateway, request)
 
@@ -270,10 +291,11 @@ export function ClarifyToolPending({
       return
     }
 
+    if (onRoomAnswer) {return answerRoom('')}
     onAnswered()
     // A response with no `answers` is the cancel-all (the plain Esc path).
     skipClarify(request)
-  }, [onAnswered, request])
+  }, [answerRoom, onAnswered, onRoomAnswer, request])
 
   const handleSubmit = useCallback(
     (event: FormEvent<HTMLFormElement>) => {
@@ -311,7 +333,7 @@ export function ClarifyToolPending({
 
   const formRef = useRef<HTMLFormElement | null>(null)
 
-  useClarifyStage(ready ? request?.requestId : undefined, questions, staged)
+  useClarifyStage(ready && !onRoomAnswer ? request?.requestId : undefined, questions, staged)
 
   const keys = useClarifyKeys({
     enabled: ready && !submitting,

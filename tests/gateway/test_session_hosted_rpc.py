@@ -309,11 +309,7 @@ def test_queued_cancellation_is_a_cancelled_receipt_not_storage_unavailable(host
         rpc.history(**coords, session_id=sid)
 
 
-def test_room_member_turns_cannot_block_on_an_unanswerable_clarify(hosted_owner, monkeypatch):
-    """A room has no clarification reply and hosted principals lack session:respond, so a
-    member turn that called clarify would block for clarify_timeout with its question never
-    shown. The frozen member policy must exclude the tool even when the profile's toolsets
-    (here the hermes-cli bundle) include it; the member asks in its room reply instead."""
+def test_room_member_turns_can_ask_clarify(hosted_owner, monkeypatch):
     from gateway import run
     from gateway.session_hosted_rpc import HostedRoomAuthorityRPC
     from gateway.session_local_recovery import local_adapter_map
@@ -333,7 +329,7 @@ def test_room_member_turns_cannot_block_on_an_unanswerable_clarify(hosted_owner,
     tools = {t['function']['name'] for t in get_tool_definitions(
         enabled_toolsets=list(policy.toolsets), disabled_toolsets=disabled or None, quiet_mode=True)}
     assert 'terminal' in tools
-    assert 'clarify' not in tools
+    assert 'clarify' in tools
 
 
 def test_history_read_during_a_room_session_delete_is_not_found(hosted_owner, monkeypatch):
@@ -383,3 +379,57 @@ def test_history_read_during_a_room_session_delete_is_not_found(hosted_owner, mo
         return await deletes[0]
     asyncio.run_coroutine_threadsafe(deleted(), loop).result(10)
     assert sid not in authority.sessions
+
+
+def test_room_question_resolves_exact_waiter(hosted_owner):
+    from approval import clarify_gateway
+    from gateway.session_hosted_rpc import HostedRoomAuthorityRPC
+    from persistence.gateway.hosted_rooms import HostedTaskIdentity
+    from persistence.core.errors import AuthorityRefusal
+    authority, loop, principal, _ = hosted_owner
+    rpc = HostedRoomAuthorityRPC(authority, loop, room_id='room', member_id='member', profile='default',
+                                 principal=principal, authorize=lambda *args: True)
+    coords = dict(profile='default', source='bot_room')
+    sid = rpc.create(**coords, title='Group: room')['session_id']
+    rpc.submit(**coords, session_id=sid, prompt='input', task=HostedTaskIdentity('room', 'task', 'thread', 'turn'),
+               execution_generation=1, on_terminal=lambda receipt: None)
+    row = authority.persistence.admissions.claim(epoch=authority.epoch, session_id=sid)
+    from gateway.session_authority import admission_row
+    from gateway.session_local_recovery import local_adapter_map
+    from gateway.config import Platform
+    authority._stamp_claim(rpc.ref, authority.sessions[sid], admission_row(row))
+    assert local_adapter_map(authority)[Platform.LOCAL]._unanswerable_clarify(sid) is None
+    entry = clarify_gateway.register('room-question', sid, 'Which?', ['one', 'two'])
+    try:
+        authority.register_clarify(sid, row.generation, entry)
+        pending = rpc.info(**coords, session_id=sid)['pending_clarify']
+        assert pending == {'request_id': 'room-question', 'question': 'Which?',
+                           'choices': ['one', 'two'], 'multi_select': False}
+        with pytest.raises(AuthorityRefusal, match='stale_generation'):
+            rpc.clarify(session_id=sid, request_id='old', answer='one')
+        with pytest.raises(AuthorityRefusal, match='stale_generation'):
+            rpc.approve(session_id=sid, request_id='room-question', choice='once')
+        assert not entry.event.is_set()
+        assert rpc.clarify(session_id=sid, request_id='room-question', answer='two')['status'] == 'resolved'
+        assert entry.event.is_set() and entry.response == 'two'
+        assert 'pending_clarify' not in rpc.info(**coords, session_id=sid)
+    finally:
+        clarify_gateway.clear_session(sid)
+
+
+@pytest.mark.parametrize('disabled', [True, False])
+def test_existing_room_reconciles_only_clarify_with_profile(tmp_path, monkeypatch, disabled):
+    from dataclasses import replace
+    from gateway import session_policy
+    from gateway.session_policy import build_policy, policy_scope
+    config = {'agent': {'disabled_toolsets': ['clarify', 'web']}, 'platform_toolsets': {'cli': ['clarify', 'terminal']}}
+    policy = build_policy({'source': 'gui', 'cwd': str(tmp_path), 'model': 'fixture'}, config)
+    policy = replace(policy, source='bot_room', platform='bot_room')
+    monkeypatch.setattr(session_policy, '_read_profile_config', lambda _: {
+        'agent': {'disabled_toolsets': ['clarify'] if disabled else []}})
+    authority = SimpleNamespace(profile_id=str(tmp_path))
+    with policy_scope(policy, authority=authority):
+        effective = policy.config(authority, secrets=False)
+        assert ('clarify' in policy.current_toolsets(effective)) is not disabled
+        assert ('clarify' in effective['agent']['disabled_toolsets']) is disabled
+        assert 'web' in effective['agent']['disabled_toolsets']

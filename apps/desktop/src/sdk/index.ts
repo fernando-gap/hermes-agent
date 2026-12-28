@@ -1635,6 +1635,7 @@ export type { TitlebarTool } from '@/app/shell/titlebar-controls'
  * core chat. Prefer this over raw Streamdown for transcript-style messages. */
 export { MessageTextContent } from '@/components/assistant-ui/markdown-text'
 export { type ToolRecord, ToolRecordRows } from '@/components/assistant-ui/tool/record-rows'
+export { ClarifyToolPending } from '@/components/assistant-ui/clarify/pending'
 export { RoomTurn, type RoomTurnPreview } from '@/components/assistant-ui/thread/room-turn'
 export { composerInputBacking, composerSurfaceRing } from '@/components/chat/composer-dock'
 /** "File changed on disk": Overwrite or Discard & reload, for a save that found newer text. */

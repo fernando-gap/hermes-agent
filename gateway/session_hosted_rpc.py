@@ -120,16 +120,8 @@ class HostedRoomAuthorityRPC:
         from gateway.session_local import commit_local_session, stage_local_session
         from gateway.session_local_recovery import restore_local_session
         from gateway.session_runtime_workers import tracked_write
-        from agent.skill_utils import parse_config_string_list
         private = {}
-        config = _load_gateway_config()
-        # A room has no clarification reply (group controls expose approvals only), so a member
-        # turn that called clarify would block for clarify_timeout with its question unseen. As
-        # for cron, freeze it out; the member asks its question in the room reply instead.
-        agent = dict(config.get('agent') or {})
-        agent['disabled_toolsets'] = sorted(
-            set(parse_config_string_list(agent.get('disabled_toolsets'))) | {'clarify'})
-        policy = build_policy({'source': 'gui'}, {**config, 'agent': agent}, private_secrets=private)
+        policy = build_policy({'source': 'gui'}, _load_gateway_config(), private_secrets=private)
         policy = replace(policy, source='bot_room', platform='bot_room',
                          model=policy.model or _resolve_gateway_model(policy.config()),
                          toolsets=tuple(sorted(set(policy.toolsets) | {'bot_room'})))
@@ -376,6 +368,13 @@ class HostedRoomAuthorityRPC:
                 result.update(status='waiting_for_approval', pending_approval={
                     **prompt, 'request_id': prompt['prompt_id'],
                     'choices': [c for c in prompt['choices'] if c in {'once', 'deny'}]})
+            elif current and current[0]['status'] == 'started':
+                question = next((p for p in snapshot.prompts if p.get('kind') == 'clarify'
+                                 and p.get('execution_generation') == current[0]['generation']), None)
+                if question:
+                    result['pending_clarify'] = {
+                        'request_id': question['prompt_id'], 'question': question['question'],
+                        'choices': question['choices'], 'multi_select': question['multi_select']}
         return result
 
     async def _interrupt(self, params):
@@ -431,6 +430,18 @@ class HostedRoomAuthorityRPC:
         # callback would settle it a second time and, for a local member, re-enter the room's
         # preparation from the loop while the caller waits on this reply.
         return {**self._terminal(row, task, generation, notify=False), 'discarded': True}
+
+    async def _clarify(self, params):
+        snapshot = await self.authority.attach(self.principal, self.ref, history=False)
+        generation = snapshot.handle.execution_generation
+        if not any(p.get('kind') == 'clarify' and p.get('prompt_id') == params['request_id']
+                   and p.get('execution_generation') == generation for p in snapshot.prompts):
+            raise AuthorityRefusal('stale_generation')
+        return await self.authority.respond(self.principal, self.ref, generation,
+            params['request_id'], {'answer': params['answer']}, kind='clarify')
+
+    def clarify(self, *, session_id, request_id, answer):
+        return self._call('clarify', session_id=session_id, request_id=request_id, answer=answer)
 
     async def _approve(self, params):
         if params['choice'] not in {'once', 'deny'}:

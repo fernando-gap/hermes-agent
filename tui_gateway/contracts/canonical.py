@@ -850,6 +850,20 @@ class GroupsDiscardParams(RoomParams):
     execution_generation: int
 
 
+class GroupsClarifyParams(GroupsDiscardParams):
+    request_id: str
+    answer: str
+
+
+class GroupsClarifyResult(Result):
+    result: dict[str, JsonValue]
+
+
+_CLARIFY_DOC = "Answer one pending member question. An empty answer skips it."
+canonical_method("groups.clarify", params=GroupsClarifyParams, result=GroupsClarifyResult, doc=_CLARIFY_DOC)
+method("groups.clarify", params=GroupsClarifyParams, result=GroupsClarifyResult, doc=_CLARIFY_DOC)
+
+
 class GroupsDiscardResult(Result):
     discarded: bool = True
     task: RoomTaskReceipt

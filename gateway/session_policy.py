@@ -284,6 +284,16 @@ class LocalSessionPolicy:
                 model = _resolve_gateway_model(live) or self.model
                 chose = chose and pick is None  # a superseded pick no longer decides the route
             agent, live_agent = config.setdefault('agent', {}), live.get('agent') or {}
+            if self.source == 'bot_room':
+                # Older room policies forcibly disabled clarify. Reconcile only that
+                # tool with the owning profile, preserving all other frozen exclusions.
+                from agent.skill_utils import parse_config_string_list
+                disabled = set(parse_config_string_list(agent.get('disabled_toolsets')))
+                if 'clarify' in parse_config_string_list(live_agent.get('disabled_toolsets')):
+                    disabled.add('clarify')
+                else:
+                    disabled.discard('clarify')
+                agent['disabled_toolsets'] = sorted(disabled)
             for key in FOLLOW_AGENT_KEYS if self.follows_profile else ():
                 if key in pinned:
                     continue
@@ -352,6 +362,12 @@ class LocalSessionPolicy:
     def current_toolsets(self, config):
         """The next turn's toolsets from its resolved *config*: a following session without an explicit
         toolset pick runs the profile's current selection (main #124211), else the frozen launch set."""
+        if self.source == 'bot_room' and 'clarify' not in self.toolsets:
+            # An older room may also have had the standalone toolset pruned
+            # before its policy was saved. Restore it only if selected.
+            from tools.toolsets import _get_platform_tools
+            if 'clarify' in _get_platform_tools(config, 'cli'):
+                return (*self.toolsets, 'clarify')
         if not self.follows_mcp:
             return self.toolsets
         # The workspace decision is the creation-time one: a project file the agent writes mid-session must
