@@ -1,3 +1,4 @@
+import * as sdk from '@hermes/plugin-sdk'
 import { Button } from '@hermes/plugin-sdk'
 import { Fragment, type MouseEvent, useMemo, useRef } from 'react'
 
@@ -6,7 +7,7 @@ import { isWholeLog } from './canonical-group-log'
 import type { CanonicalRoomMember } from './canonical-groups'
 import { RoomBotAvatar } from './group-room-avatar'
 import { focusThread, isBusyStatus, memberOutcomes, memberStatus, type MemberStatus, type RoomCycle, roomCycle, type RoomLogEvent, type RoomMemberActivity } from './group-room-status'
-import { MemberStatusChip, ROOM_AVATAR_SIZE, RoomCycleFooter, type RoomStatusLabels, RoomTypingRow } from './group-room-ui'
+import { MemberStatusChip, ROOM_AVATAR_SIZE, RoomCycleFooter, type RoomStatusLabels, RoomMessage, RoomTypingRow } from './group-room-ui'
 
 /** `groups.state` driver fields that say who is answering. */
 export interface CanonicalDriverActivity {
@@ -57,13 +58,22 @@ export function CanonicalGroupRoster({ connectionId, members = [], label, labels
 }
 
 /** A typing-style row per working member at the end of the transcript. */
-export function CanonicalGroupTyping({ connectionId, members = [], labels, statuses }: {
+export function CanonicalGroupTyping({ activity, scope, connectionId, members = [], labels, statuses }: {
+  activity?: RoomMemberActivity[]; scope?: string
   connectionId?: string
   members?: CanonicalRoomMember[]; labels: RoomStatusLabels; statuses: Map<string, MemberStatus>
 }) {
   return <>{members.map(member => {
     const status = statusOf(statuses, member)
 
+    const preview = activity?.find(row => row.member_id === member.member_id && row.status === 'running')?.preview
+    if (preview?.parts.length && 'RoomTurn' in sdk) {
+      const id = JSON.stringify([scope, member.member_id, preview.id])
+      return <RoomMessage author={canonicalMemberName(member)} handle={member.handle} key={id}
+        avatar={<RoomBotAvatar connectionId={connectionId} member={member} name={avatarName(member)} size={ROOM_AVATAR_SIZE} />}>
+        <sdk.RoomTurn id={id} preview={preview} />
+      </RoomMessage>
+    }
     return isBusyStatus(status)
       ? <RoomTypingRow avatar={<RoomBotAvatar connectionId={connectionId} member={member} name={avatarName(member)} size={ROOM_AVATAR_SIZE} />} key={member.member_id} labels={labels}
         name={canonicalMemberName(member)} status={status} />

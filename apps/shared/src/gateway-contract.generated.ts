@@ -1885,6 +1885,17 @@ export interface RoomMemberActivity {
   started_at?: number | null
   tool?: string | null
   progress_at?: number | null
+  preview?: RoomTurnPreview | null
+}
+export interface RoomTurnPreview {
+  id: string
+  parts: RoomPreviewPart[]
+}
+export interface RoomPreviewPart {
+  kind: 'text' | 'reasoning' | 'tool'
+  text?: string | null
+  name?: string | null
+  status?: 'running' | 'ok' | 'error' | null
 }
 export interface PeerRouteStatus {
   room_id: string

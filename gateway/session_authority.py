@@ -1702,6 +1702,7 @@ class SessionAuthority:
                 from tui_gateway.stream_segments import TurnSegments, stamp_reply_frame
                 segments = TurnSegments()
                 live.event_stream.turn_segments, live.event_stream.settled_turn = (row['generation'], segments), None
+                live.event_stream.room_generation = row['generation'] if str(row.get('request_id')).startswith('hosted:') else None
                 start_payload = stamp_reply_frame(segments, 'message.start', claim_start_fields(row))
                 live.event_stream.publish(ref.session_id, start_payload, event_type='message.start')
             self._publish_pending(ref)  # reads storage: after the lock (persistence.core.io_guard)

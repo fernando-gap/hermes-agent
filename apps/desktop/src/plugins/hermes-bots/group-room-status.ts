@@ -1,3 +1,5 @@
+import type { RoomTurnPreview } from '@hermes/plugin-sdk'
+
 /**
  * What a gateway-owned room is doing, derived from the durable room log plus the live
  * `groups.state.driver_status` rows. Pure: the header chips, the typing rows, the cycle
@@ -7,6 +9,7 @@
 /** One live task row from `driver_status.member_activity`; `tool`/`progress_at` only come
  *  from the process running the turn, so both are optional. */
 export interface RoomMemberActivity {
+  preview?: RoomTurnPreview | null
   member_id: string
   status: string
   started_at?: number

@@ -74,6 +74,43 @@ class Overtaken(Exception):
 REPLAY_MAX_BYTES = 256 * 1024
 
 
+def _note_room_part(progress, event_type, payload, tool_id):
+    """Bound the disposable room preview independently of replay and the final reply.
+    Only display text and tool names/verdicts cross the room boundary.
+    """
+    parts = progress.setdefault('parts', [])
+    if event_type == 'tool.complete':
+        part = progress.get('open_parts', {}).pop(tool_id, None)
+        if part is not None:
+            part['status'] = 'error' if payload.get('is_error') else 'ok'
+    elif event_type == 'tool.start':
+        part = {'kind': 'tool', 'name': room_tool_name(progress['tools'][tool_id]), 'status': 'running'}
+        parts.append(part)
+        progress.setdefault('open_parts', {})[tool_id] = part
+    elif event_type in ('message.delta', 'reasoning.delta'):
+        text = payload.get('text')
+        if not isinstance(text, str) or not text:
+            return
+        kind = 'text' if event_type == 'message.delta' else 'reasoning'
+        if not parts or parts[-1]['kind'] != kind:
+            parts.append({'kind': kind, 'text': ''})
+        parts[-1]['text'] += text
+        progress['size'] = progress.get('size', 0) + len(text)
+
+    # Retain the newest output even when a long run exceeds the preview budget.
+    while len(parts) > 128 or progress.get('size', 0) > 32768:
+        excess = progress.get('size', 0) - 32768
+        if len(parts) <= 128 and len(parts[0].get('text', '')) > excess:
+            parts[0]['text'] = parts[0]['text'][excess:]
+            progress['size'] = 32768
+            break
+        removed = parts.pop(0)
+        progress['size'] = progress.get('size', 0) - len(removed.get('text', ''))
+        if removed['kind'] == 'tool':
+            progress['open_parts'] = {key: value for key, value in progress['open_parts'].items() if value is not removed}
+
+
+
 class SessionEvents:
     def __init__(self):
         self.lock = MemoryLock('session_events', threading.RLock())  # in-memory only: the loop takes it
@@ -96,6 +133,7 @@ class SessionEvents:
         # seals share its ``turn_id`` (tui_gateway/stream_segments.py). Read and advanced only under
         # ``lock``, by ``SessionAuthority._stamp_claim`` and ``SessionAuthority.publish_execution``.
         self.turn_segments = None
+        self.room_generation = None
         # The last SETTLED turn's ``turn_segments`` (set by its settlement, voided by the next claim):
         # what an idle session's next-prompt suggestion is anchored on (gateway/session_prompt_suggestion.py).
         self.settled_turn = None
@@ -137,6 +175,8 @@ class SessionEvents:
                 progress['done'].append(record)
             else:
                 progress['omitted'] = progress.get('omitted', 0) + 1
+        if generation == self.room_generation:
+            _note_room_part(progress, event_type, payload, tool_id)
         progress['at'] = now
 
     def turn_wire_id(self, generation):
@@ -156,7 +196,8 @@ class SessionEvents:
             if progress is None or progress['generation'] != generation:
                 return {}
             tools = list(progress['tools'].values())
-            return {'progress_at': progress['at'], **({'tool': tools[-1]} if tools else {})}
+            preview = {'parts': [dict(part) for part in progress['parts']]} if progress.get('parts') else {}
+            return {**preview, 'progress_at': progress['at'], **({'tool': tools[-1]} if tools else {})}
 
     def wait_for(self, generation):
         """The status line *generation*'s turn shows now (its newest ``thinking.delta`` while nothing has ended

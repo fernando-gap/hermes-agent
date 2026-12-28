@@ -13,6 +13,8 @@ from tests.gateway.test_local_viewer_events_turn import _turn
 @pytest.mark.parametrize(('source', 'config', 'flag', 'streams'), [
     ('tui', {}, None, True),  # unset: the launch's display.show_reasoning, on by default
     ('gui', {}, None, True),
+    ('bot_room', {}, None, True),
+    ('bot_room', {'display': {'show_reasoning': False}}, None, False),
     ('gui', {'display': {'show_reasoning': False}}, None, False),
     ('gui', {}, False, False),  # /reasoning hide or config.set from a viewer wins
     ('tui', {'display': {'show_reasoning': False}}, True, True),
@@ -26,7 +28,12 @@ def test_a_local_turn_streams_reasoning_unless_the_session_or_its_config_hides_i
     turn = _turn(Platform.LOCAL, published, live=live)
     agent = SimpleNamespace(tool_gen_callback=None, _print_fn=None, thinking_callback=None,
                             reaction_callback=None, reasoning_callback=None)
-    with policy_scope(build_policy({'source': source, 'cwd': str(tmp_path), 'model': 'fixture'}, config)):
+    from dataclasses import replace
+    launch = 'gui' if source == 'bot_room' else source
+    policy = build_policy({'source': launch, 'cwd': str(tmp_path), 'model': 'fixture'}, config)
+    if source == 'bot_room':  # HostedRoomAuthorityRPC stages a trusted policy after GUI validation.
+        policy = replace(policy, source=source, platform=source)
+    with policy_scope(policy):
         local_viewer_events.wire(turn, agent)
         if agent.reasoning_callback is not None:
             agent.reasoning_callback('step 1')

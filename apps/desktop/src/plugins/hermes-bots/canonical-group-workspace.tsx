@@ -948,7 +948,7 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
         {/* Anchored to the composer like a chat thread: a short room sits at the bottom, not the top. */}
         <div className="mx-auto flex min-h-full w-full max-w-[var(--portal-conversation-column,48rem)] flex-col justify-end gap-1.5 py-5" data-room-transcript-column="">
           {history}
-          <CanonicalGroupTyping connectionId={binding.connectionId} labels={labels} members={members} statuses={statuses} />
+          <CanonicalGroupTyping activity={live?.member_activity} scope={JSON.stringify([binding.connectionId, binding.profile, binding.roomId])} connectionId={binding.connectionId} labels={labels} members={members} statuses={statuses} />
           {(driver?.pending_actions || []).map(action => {
             const member = memberById.get(action.member_id)
             const name = member ? canonicalMemberName(member) : action.member_id

@@ -38,9 +38,11 @@ def test_member_info_reports_the_running_executions_tool_and_last_frame(hosted_o
     rpc.submit(**coords, session_id=sid, prompt='check the logs', task=HostedTaskIdentity('room', 'task', 'thread', 'turn'),
                execution_generation=1, on_terminal=lambda receipt: None)
     row = admission_row(authority.persistence.admissions.claim(epoch=authority.epoch, session_id=sid))
-    authority.executing[sid] = row['generation']  # what the canonical claim stamps before running
+    authority._stamp_claim(rpc.ref, authority.sessions[sid], row)
     assert 'tool' not in rpc.info(**coords, session_id=sid)
 
+    authority.publish_execution(sid, row['generation'], 'reasoning.delta', {'text': 'checking'})
+    authority.publish_execution(sid, row['generation'], 'message.delta', {'text': 'hello'})
     authority.publish_execution(sid, row['generation'], 'tool.start', {'tool_id': 'c1', 'name': 'terminal'})
     info = rpc.info(**coords, session_id=sid)
     assert (info['task_id'], info['tool']) == ('task', 'terminal') and info['progress_at'] > 0
@@ -52,6 +54,8 @@ def test_member_info_reports_the_running_executions_tool_and_last_frame(hosted_o
     authority.publish_execution(sid, row['generation'], 'tool.complete', {'tool_id': 'c1', 'name': 'terminal'})
     info = rpc.info(**coords, session_id=sid)
     assert 'tool' not in info and info['progress_at'] > 0
+    assert info['parts'] == [{'kind': 'reasoning', 'text': 'checking'}, {'kind': 'text', 'text': 'hello'},
+                             {'kind': 'tool', 'name': 'terminal', 'status': 'ok'}]
 
 
 class _ToolRPC:
@@ -363,3 +367,38 @@ def test_room_tool_name_drops_the_server_and_only_collapses_a_clamped_name(regis
     assert room_tool_name(registered) == published
     clamped = mcp_prefixed_tool_name(f"private_{_MARKER}" * 3, "search_issues")
     assert len(clamped) == 64 and room_tool_name(clamped) == "mcp__tool"
+
+
+def test_room_preview_is_scoped_to_one_attempt_and_updates_the_room_watch():
+    from tui_gateway.hosted_room_member_activity import (
+        forget_task_progress, live_progress, record_task_progress, task_progress)
+    key = ("room", "preview-task", 1)
+    info = {"active": True, "task_id": key[1], "execution_generation": 1, "progress_at": 42.1,
+            "parts": [{"kind": "text", "text": "hello"}]}
+    try:
+        record_task_progress(*key, info, owner="a")
+        assert task_progress(*key, owner="a")["preview"]["parts"] == info["parts"]
+        assert not task_progress(*key, owner="b")
+        before = live_progress()
+        record_task_progress(*key, {**info, "progress_at": 42.5, "parts": [{"kind": "text", "text": "hello!"}]},
+                             owner="a")
+        assert live_progress() != before
+        forget_task_progress(*key, owner="a")
+        record_task_progress(*key, info, owner="a")
+        assert not task_progress(*key, owner="a")
+        assert not task_progress(*key[:2], 2, owner="a")
+    finally:
+        forget_task_progress(*key, owner="a")
+
+
+def test_room_preview_retains_recent_text_and_never_captures_regular_sessions():
+    from gateway.session_events import SessionEvents
+    stream = SessionEvents()
+    stream.note_progress(1, "message.delta", {"text": "private"})
+    assert "parts" not in stream.progress_for(1)
+    stream.room_generation = 2
+    for i in range(130):
+        stream.note_progress(2, "tool.start", {"tool_id": str(i), "name": "terminal"})
+    stream.note_progress(2, "message.delta", {"text": "x" * 40000})
+    stream.note_progress(2, "message.delta", {"text": "end"})
+    assert stream.progress_for(2)["parts"] == [{"kind": "text", "text": "x" * 32765 + "end"}]

@@ -66,7 +66,7 @@ def wire(turn, agent) -> dict:
 
 
 # Launch sources whose viewer never sets the session flag; main's TUI gateway defaulted it from config.
-_CONFIG_DEFAULT_SOURCES = frozenset({"tui", "gui"})
+_CONFIG_DEFAULT_SOURCES = frozenset({"tui", "gui", "bot_room"})
 
 
 def show_reasoning(turn) -> bool:

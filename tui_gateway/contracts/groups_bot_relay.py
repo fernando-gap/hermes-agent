@@ -237,6 +237,18 @@ class PeerRouteStatus(Result):
     queued: int | None = None
 
 
+class RoomPreviewPart(Result):
+    kind: Literal["text", "reasoning", "tool"]
+    text: str | None = None
+    name: str | None = None
+    status: Literal["running", "ok", "error"] | None = None
+
+
+class RoomTurnPreview(Result):
+    id: str
+    parts: list[RoomPreviewPart]
+
+
 class RoomMemberActivity(Result):
     """One live room task: ``status`` is ``queued``, ``running`` or ``stopping``. ``thread_id`` and
     ``round_index`` name the thread and 0-based round it works in; ``started_at`` is when it began running;
@@ -250,6 +262,7 @@ class RoomMemberActivity(Result):
     started_at: float | None = None
     tool: str | None = None
     progress_at: float | None = None
+    preview: RoomTurnPreview | None = None
 
 
 class RoomDriverStatus(Result):

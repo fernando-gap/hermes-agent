@@ -80,6 +80,8 @@ def record_task_progress(room_id: str, task_id: str, execution_generation: int, 
     update = {"active": matches and reported == execution_generation and info.get("active") is True}
     if matches and type(progress_at) in (int, float) and math.isfinite(progress_at):
         update.update(tool=tool[:128] if isinstance(tool, str) and tool else None, progress_at=float(progress_at))
+        if reported == execution_generation and info.get("parts"):
+            update["preview"] = {"id": f"{task_id}:{execution_generation}", "parts": info["parts"]}
     with _progress_lock:
         _store((owner, room_id, task_id), int(execution_generation), update)
 
@@ -101,14 +103,22 @@ def forget_task_progress(room_id: str, task_id: str, execution_generation: int, 
 _PROGRESS_SIGN_SECONDS = 30
 
 
+def _progress_bucket(entry: Mapping[str, Any]) -> int | None:
+    stamp = entry["progress_at"]
+    if stamp is None:
+        return None
+    # A changed preview must wake the room view on the next watch tick.
+    return int(stamp * 1000) if entry.get("preview") else int(stamp // _PROGRESS_SIGN_SECONDS)
+
+
 def live_progress() -> list[tuple[str, str, str, int, str | None, bool, int | None]]:
     """``(room_id, owner, task_id, generation, tool, active, progress bucket)`` for every attempt this process holds
     progress for: what ``groups.state`` projects from memory (``task_progress``, ``task_is_active``), with
-    ``progress_at`` coarsened to ``_PROGRESS_SIGN_SECONDS``. The empty entries ``forget_task_progress`` leaves
+    non-streaming ``progress_at`` coarsened to ``_PROGRESS_SIGN_SECONDS``. The empty entries ``forget_task_progress`` leaves
     (they only fence a late write) show nothing, so they are left out: the LRU evicting one is not a change."""
     with _progress_lock:
         return [(room_id, owner, task_id, entry["generation"], entry["tool"], bool(entry["active"]),
-                 None if entry["progress_at"] is None else int(entry["progress_at"] // _PROGRESS_SIGN_SECONDS))
+                 _progress_bucket(entry))
                 for (owner, room_id, task_id), entry in _progress.items()
                 if entry["tool"] or entry["active"] or entry["progress_at"] is not None]
 
@@ -126,7 +136,7 @@ def task_progress(room_id: str, task_id: str, execution_generation: int, *, owne
         entry = _progress.get((owner, room_id, task_id))
         if entry is None or entry["generation"] != execution_generation:
             return {}
-        return {key: value for key in ("tool", "progress_at") if (value := entry[key]) is not None}
+        return {key: value for key in ("tool", "progress_at", "preview") if (value := entry.get(key)) is not None}
 
 # Session event frame ``type`` -> room activity ``kind``. Frames not listed (session.info,
 # status.update, message.start/complete, ...) are session chrome, not member activity.

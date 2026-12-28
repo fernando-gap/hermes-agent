@@ -30,6 +30,7 @@ vi.mock('./canonical-group-labels', async () => {
 import { AssistantRuntimeProvider, MessagePrimitive, type ThreadMessage, ThreadPrimitive, useExternalStoreRuntime } from '@assistant-ui/react'
 import { useMemo } from 'react'
 
+import { RoomTurn } from '@/components/assistant-ui/thread/room-turn'
 import { stubThreadEnvironment, stubThreadViewportSize } from '@/components/assistant-ui/test-utils'
 import { ToolFallback, ToolGroupSlot, ToolRecordViewContext } from '@/components/assistant-ui/tool/fallback'
 import { setInterfaceMode } from '@/store/interface-mode'
@@ -372,4 +373,24 @@ describe('a reply\'s tool record', () => {
       $selectedStoredSessionId.set(null)
     }
   })
+})
+
+it('updates the same live room turn with reasoning, tool progress and streamed text', async () => {
+  stubThreadEnvironment()
+  stubThreadViewportSize()
+  $shellChoice.set(true)
+  const turn = (text: string) => <RoomTurn id="room:member:attempt" preview={{ id: 'attempt', parts: [
+    { kind: 'reasoning', text: 'Checking the notes' },
+    { kind: 'tool', name: 'read_file', status: text ? 'ok' : 'running' },
+    { kind: 'text', text }
+  ] }} />
+  const { container, rerender } = render(turn(''))
+  expect(container.textContent).toMatch(/Thinking|Thought|Checking the notes/)
+  expect(container.querySelector('[data-tool-row], [data-tool-summary]')).toBeTruthy()
+  rerender(turn('Found'))
+  rerender(turn('Found **two**'))
+  await screen.findByText('two')
+  expect(container.textContent?.match(/Found/g)).toHaveLength(1)
+  expect(container.textContent).toContain('Found two')
+  $shellChoice.set(null)
 })
