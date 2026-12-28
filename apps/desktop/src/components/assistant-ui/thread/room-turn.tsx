@@ -35,6 +35,7 @@ export function RoomTurn({ id, preview }: { id: string; preview: RoomTurnPreview
       type: 'tool-call' as const,
       toolCallId: `${id}:${index}`,
       toolName: part.name || 'tool',
+      ...(part.targets?.length ? { toolResultMetadata: { roomTargets: part.targets } } : {}),
       args: {},
       argsText: '',
       isError: part.status === 'error',

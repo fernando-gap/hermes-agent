@@ -238,6 +238,7 @@ class PeerRouteStatus(Result):
 
 
 class RoomPreviewPart(Result):
+    targets: list[str] | None = None
     kind: Literal["text", "reasoning", "tool"]
     text: str | None = None
     name: str | None = None

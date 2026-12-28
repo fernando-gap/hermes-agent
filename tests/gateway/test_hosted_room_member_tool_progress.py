@@ -402,3 +402,22 @@ def test_room_preview_retains_recent_text_and_never_captures_regular_sessions():
     stream.note_progress(2, "message.delta", {"text": "x" * 40000})
     stream.note_progress(2, "message.delta", {"text": "end"})
     assert stream.progress_for(2)["parts"] == [{"kind": "text", "text": "x" * 32765 + "end"}]
+
+
+def test_live_bridge_targets_exclude_queries_arguments_results_and_mcp_servers():
+    from gateway.session_events import SessionEvents
+    from gateway.run_turn_progress import _tool_complete_payload, _tool_lifecycle_payload
+    stream = SessionEvents()
+    stream.room_generation = 1
+    tool = "mcp__private_server__list_events"
+    for name, args, result in [
+        ("tool_search", {"queries": [_MARKER]}, {"tools": {tool: {"description": _MARKER}}}),
+        ("tool_describe", {"names": [tool, "invalid name"]}, {}),
+        ("tool_call", {"calls": [{"name": tool, "arguments": {"query": _MARKER}}]}, {"secret": _MARKER}),
+    ]:
+        stream.note_progress(1, "tool.start", _tool_lifecycle_payload(name, name, args))
+        stream.note_progress(1, "tool.complete", _tool_complete_payload(name, name, args, json.dumps(result), is_error=False))
+    preview = stream.progress_for(1)
+    assert [part["targets"] for part in preview["parts"]] == [["mcp__list_events"]] * 3
+    assert _MARKER not in json.dumps(preview) and "private_server" not in json.dumps(preview)
+    assert "targets" not in json.dumps(stream.tool_records_for(1))

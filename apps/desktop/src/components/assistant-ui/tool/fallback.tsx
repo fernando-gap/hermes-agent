@@ -127,6 +127,11 @@ const ToolRunDisclosureContext = createContext<string | null>(null)
  *  own transcript never sets it. */
 export const ToolRecordViewContext = createContext(false)
 
+function roomToolLabel(name: string, targets?: string[]) {
+  const action = name === 'tool_search' ? 'Search tools' : name === 'tool_describe' ? 'Inspect tools' : name === 'tool_call' ? 'Run tools' : undefined
+  return action && targets?.length ? `${action} · ${targets.join(', ')}` : name
+}
+
 // A search hit's title is result *content* inside an expanded row, not one of
 // the scaffolding lines, so it keeps the brighter secondary grey.
 const SEARCH_HIT_TITLE_CLASS =
@@ -617,6 +622,7 @@ function ToolEntry({ part }: ToolEntryProps) {
   const messageId = useAuiState(s => s.message.id)
   const messageRunning = useAuiState(selectMessageRunning)
   const embedded = useContext(ToolEmbedContext)
+  const recordView = useContext(ToolRecordViewContext)
   const runDisclosureId = useContext(ToolRunDisclosureContext)
   const toolViewMode = useRowToolViewMode()
   const hideCodeDiffs = useStore($hideCodeDiffs)
@@ -644,6 +650,9 @@ function ToolEntry({ part }: ToolEntryProps) {
     toolCallId,
     toolName
   } = part
+
+  const roomTargets = recordView ? toolResultMetadata?.roomTargets : undefined
+  const roomLabel = roomTargets?.length ? roomToolLabel(toolName, roomTargets) : undefined
 
   // The session whose transcript this row is IN, which is not necessarily the
   // primary one: a tool row inside a session tile must target that tile's session.
@@ -890,7 +899,7 @@ function ToolEntry({ part }: ToolEntryProps) {
         >
           <span
             className="flex min-w-0 items-center gap-1.5"
-            title={isFileEdit && view.subtitle ? view.subtitle : undefined}
+            title={roomLabel ?? (isFileEdit && view.subtitle ? view.subtitle : undefined)}
           >
             <ToolGlyph
               copy={copy}
@@ -905,8 +914,8 @@ function ToolEntry({ part }: ToolEntryProps) {
               isPending={isPending}
               legendary={memoryLegendary}
               status={view.status}
-              title={view.title}
-              titleAction={view.titleAction}
+              title={roomLabel ?? view.title}
+              titleAction={roomLabel ? undefined : view.titleAction}
             />
             <ToolTargetHint target={primaryTarget} title={view.title} />
             <ToolOutcomeLabel isPending={isPending} label={view.outcomeLabel} />
@@ -1525,6 +1534,7 @@ function toolRunTrailMeta(tools: readonly ToolPart[], entryIds: readonly string[
 // when a call arrives or one finishes; cache on exactly that.
 function useToolRun(startIndex: number, endIndex: number): ToolRunState {
   const { locale } = useI18n()
+  const recordView = useContext(ToolRecordViewContext)
   const cache = useRef<null | { signature: string; tools: readonly ToolPart[]; value: ToolRunState }>(null)
 
   return useAuiState(state => {
@@ -1558,6 +1568,7 @@ function useToolRun(startIndex: number, endIndex: number): ToolRunState {
         const previous = cache.current!.tools[index]
 
         return (
+          (!recordView || tool.toolResultMetadata === previous.toolResultMetadata) &&
           tool.args === previous.args &&
           tool.result === previous.result &&
           tool.toolName === previous.toolName &&
@@ -1568,7 +1579,10 @@ function useToolRun(startIndex: number, endIndex: number): ToolRunState {
     if (cache.current?.signature !== signature || !sameInputs) {
       const entryIds = tools.map(tool => toolEntryDisclosureId(state.message.id, tool))
       const { hasHiddenRunning, inlineDiffIds, silentFlags } = toolRunTrailMeta(timelineTools, entryIds)
-
+      const summary = summarizeToolRun(tools, live)
+      const labels = recordView
+        ? [...new Set(timelineTools.slice().reverse().map(tool => roomToolLabel(tool.toolName, tool.toolResultMetadata?.roomTargets)))]
+        : []
       cache.current = {
         signature,
         tools: timelineTools,
@@ -1599,7 +1613,7 @@ function useToolRun(startIndex: number, endIndex: number): ToolRunState {
                   : Math.min(earliest, tool.timestamp),
             undefined
           ),
-          summary: summarizeToolRun(tools, live),
+          summary: labels.length ? `${summary} · ${labels.slice(0, 3).join(' · ')}` : summary,
           userDevice: tools.some(ranOnUserDevice)
         }
       }

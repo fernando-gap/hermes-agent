@@ -1892,6 +1892,7 @@ export interface RoomTurnPreview {
   parts: RoomPreviewPart[]
 }
 export interface RoomPreviewPart {
+  targets?: string[] | null
   kind: 'text' | 'reasoning' | 'tool'
   text?: string | null
   name?: string | null

@@ -1,7 +1,9 @@
 """Authority-local subscription ordering over the existing bounded transports/replay."""
 import asyncio
 from copy import deepcopy
+import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -74,6 +76,34 @@ class Overtaken(Exception):
 REPLAY_MAX_BYTES = 256 * 1024
 
 
+def _room_tool_targets(name, payload):
+    """Only tool identifiers for the live preview. Never forward queries, schemas or call inputs."""
+    args = payload.get('args')
+    args = args if isinstance(args, dict) else {}
+    if name == 'tool_search':
+        result = payload.get('result')
+        if isinstance(result, str):
+            try:
+                result = json.loads(result)
+            except (ValueError, RecursionError):
+                return []
+        tools = result.get('tools') if isinstance(result, dict) else None
+        names = list(tools) if isinstance(tools, dict) else []
+    elif name == 'tool_describe':
+        names = args.get('names')
+        names = [names] if isinstance(names, str) else names
+    elif name == 'tool_call':
+        calls = args.get('calls')
+        entries = calls if isinstance(calls, list) else [args]
+        names = [entry.get('name') for entry in entries if isinstance(entry, dict)]
+    else:
+        return []
+    if not isinstance(names, list):
+        return []
+    return list(dict.fromkeys(room_tool_name(item) for item in names
+                              if isinstance(item, str) and re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', item)))[:6]
+
+
 def _note_room_part(progress, event_type, payload, tool_id):
     """Bound the disposable room preview independently of replay and the final reply.
     Only display text and tool names/verdicts cross the room boundary.
@@ -82,9 +112,13 @@ def _note_room_part(progress, event_type, payload, tool_id):
     if event_type == 'tool.complete':
         part = progress.get('open_parts', {}).pop(tool_id, None)
         if part is not None:
+            if targets := _room_tool_targets(part['name'], payload):
+                part['targets'] = targets
             part['status'] = 'error' if payload.get('is_error') else 'ok'
     elif event_type == 'tool.start':
         part = {'kind': 'tool', 'name': room_tool_name(progress['tools'][tool_id]), 'status': 'running'}
+        if targets := _room_tool_targets(part['name'], payload):
+            part['targets'] = targets
         parts.append(part)
         progress.setdefault('open_parts', {})[tool_id] = part
     elif event_type in ('message.delta', 'reasoning.delta'):

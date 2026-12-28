@@ -394,3 +394,25 @@ it('updates the same live room turn with reasoning, tool progress and streamed t
   expect(container.textContent).toContain('Found two')
   $shellChoice.set(null)
 })
+
+it('names the tools found, inspected and invoked in the room summary and individual rows', () => {
+  stubThreadEnvironment()
+  stubThreadViewportSize()
+  $shellChoice.set(true)
+  try {
+    const { container } = render(<RoomTurn id="calendar:1" preview={{ id: '1', parts: [
+      { kind: 'tool', name: 'tool_search', status: 'ok', targets: ['list_events'] },
+      { kind: 'tool', name: 'tool_describe', status: 'ok', targets: ['list_events'] },
+      { kind: 'tool', name: 'tool_call', status: 'running', targets: ['list_events'] }
+    ] }} />)
+    const summary = container.querySelector('[data-tool-summary] button')!
+    expect(summary.textContent).toContain('Run tools · list_events')
+    if (summary.getAttribute('aria-expanded') === 'false') {fireEvent.click(summary)}
+    const rows = [...container.querySelectorAll('[data-tool-row]')].map(row => row.textContent)
+    expect(rows[0]).toContain('Search tools · list_events')
+    expect(rows[1]).toContain('Inspect tools · list_events')
+    expect(rows[2]).toContain('Run tools · list_events')
+  } finally {
+    $shellChoice.set(null)
+  }
+})

@@ -43277,6 +43277,21 @@
       "RoomPreviewPart": {
         "additionalProperties": false,
         "properties": {
+          "targets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Targets"
+          },
           "kind": {
             "enum": [
               "text",
