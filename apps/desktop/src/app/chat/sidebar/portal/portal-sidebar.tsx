@@ -4,8 +4,10 @@ import './portal-sidebar-indicators.css'
 import { useStore } from '@nanostores/react'
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useState } from 'react'
 
+import { SIDEBAR_CHATS_AREA } from '@/app/routes'
 import { $sessionTileDragging } from '@/components/pane-shell/tree/store'
 import { Sidebar, SidebarContent } from '@/components/ui/sidebar'
+import { Slot } from '@/contrib/react/slot'
 import type { SessionInfo } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { useListKeeper, useMapKeeper, useObjectKeeper } from '@/lib/keep-identical'
@@ -847,6 +849,7 @@ export function PortalSidebar(props: ComponentProps<typeof ChatSidebar>) {
             {t.errors.genericFailure}
           </p>
         )}
+        {!searching && !statusOrArchivedFiltering && <Slot area={SIDEBAR_CHATS_AREA} />}
         {botModeLoaded ? <BotModeGroupChats query={query}>{sections}</BotModeGroupChats> : sections()}
         <PortalSidebarListStates
           empty={!searching && settled}

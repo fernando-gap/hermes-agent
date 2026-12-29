@@ -1007,6 +1007,34 @@ except ImportError:
     _psutil = None  # type: ignore[assignment]
 
 
+@router.get("/workers/chats")
+def worker_chats():
+    """Running attempts across this gateway's boards. Only expose the chat address and label."""
+    chats = []
+    for board in kanban_db.list_boards(include_archived=False):
+        slug = board["slug"]
+        try:
+            if not kanban_db.kanban_db_path(board=slug).is_file():
+                continue
+            with closing(kbc.connect(board=slug)) as conn:
+                rows = conn.execute(
+                    "SELECT t.title, r.profile, r.started_at, e.payload "
+                    "FROM tasks t JOIN task_runs r ON r.id = t.current_run_id AND r.task_id = t.id "
+                    "JOIN task_events e ON e.id = (SELECT MAX(id) FROM task_events "
+                    "WHERE task_id = t.id AND run_id = r.id AND kind = 'owner_admitted') "
+                    "WHERE t.status = 'running' AND r.ended_at IS NULL"
+                ).fetchall()
+        except (OSError, ValueError, sqlite3.Error):
+            log.warning("Could not read worker chats for board %s", slug, exc_info=True)
+            continue
+        for row in rows:
+            sid = kanban_db._json_dict(row["payload"]).get("session_id")
+            if isinstance(sid, str) and sid and row["profile"]:
+                chats.append({"session_id": sid, "profile": row["profile"], "title": row["title"],
+                              "board": slug, "started_at": row["started_at"]})
+    return {"chats": sorted(chats, key=lambda chat: chat["started_at"] or 0, reverse=True)}
+
+
 @router.get("/workers/active")
 def list_active_workers(board: Optional[str] = _BOARD_Q):
     """Every running worker: an open ``task_runs`` row with a ``worker_pid`` whose

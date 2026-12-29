@@ -14,10 +14,11 @@ import { $activeGatewayProfile } from '@/store/profile'
 // Test harness brings chats to the front, as the chat list does.
 import { $selectedStoredSessionId, $sessions, setConnection } from '@/store/session'
 
-import { bindApi, fetchTask, taskKey } from './api'
+import { bindApi, fetchTask, taskKey, workerChatsKey } from './api'
 import { TaskDrawer } from './drawer'
 import { en, KANBAN_LOCALES } from './i18n'
 import type { KanbanTaskDetail } from './types'
+import { WorkerChats } from './worker-chats'
 
 vi.mock('@/hermes', () => ({ setApiRequestProfile: vi.fn() }))
 
@@ -35,6 +36,10 @@ let disposeApi: () => void
 let disposeLocales: () => void
 
 const rest = vi.fn(async (path: string, options?: PluginRestOptions): Promise<unknown> => {
+  if (path === '/workers/chats') {
+    return { chats: [{ session_id: 'worker-2', title: 'Review totals', profile: 'analyst', board: 'finance' }] }
+  }
+
   if (path === '/tasks/t_example/attachments' && options?.method === 'POST') {
     detail = { ...legacyDetail, attachments: [{ id: 1, filename: options.upload?.filename }] }
 
@@ -101,6 +106,36 @@ function openDrawer() {
 }
 
 describe('worker chat', () => {
+  it('reopens the same worker from Chats and removes it when the run ends', async () => {
+    const open = vi.spyOn(host, 'openSession').mockResolvedValue(undefined)
+
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <WorkerChats />
+        </QueryClientProvider>
+      )
+      const row = await screen.findByRole('button', { name: /Review totals.*analyst.*finance/ })
+      fireEvent.click(row)
+      await waitFor(() =>
+        expect(open).toHaveBeenCalledWith(
+          'worker-2',
+          expect.objectContaining({
+            profile: 'analyst',
+            intent: 'in-place',
+            forceResume: true
+          })
+        )
+      )
+      act(() => {
+        client.setQueryData(workerChatsKey('local'), { chats: [] })
+      })
+      await waitFor(() => expect(screen.queryByText('Review totals')).toBeNull())
+    } finally {
+      open.mockRestore()
+    }
+  })
+
   it('opens only the current attempt on its assigned profile', async () => {
     const open = vi.spyOn(host, 'openSession').mockResolvedValue(undefined)
 

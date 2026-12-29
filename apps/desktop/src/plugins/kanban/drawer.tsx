@@ -84,6 +84,7 @@ import {
   useDefaultAssignee,
   useKanban
 } from './ui'
+import { openWorkerChat } from './worker-chats'
 
 // Task bodies, results, summaries and comments are agent-written markdown;
 // rendering them raw left `**Goal:**` and backticks literal. Same renderer as
@@ -756,13 +757,7 @@ export function TaskDrawer({
     mutationFn: async () => {
       if (!sessionId || !host.openSession || !routedToScope({ queryKey: taskKey(scope, slug, id!) })) return
 
-      await host.openSession(sessionId, {
-        profile: detail?.task.assignee || 'default',
-        intent: 'tab',
-        awaitHydration: true,
-        forceResume: true,
-        keepAllProfilesScope: true
-      })
+      await openWorkerChat(sessionId, detail?.task.assignee || 'default', 'tab')
       onClose()
     },
     onError: err => host.notify({ kind: 'error', message: errText(err) })

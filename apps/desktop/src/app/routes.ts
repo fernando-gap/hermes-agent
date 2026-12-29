@@ -151,6 +151,9 @@ function isContributedPath(pathname: string): boolean {
 
 export const SIDEBAR_NAV_AREA = 'sidebar.nav'
 
+/** Supplemental live conversations above the regular Chats list. */
+export const SIDEBAR_CHATS_AREA = 'sidebar.chats'
+
 /** Payload of a `sidebar.nav` data contribution. */
 export interface SidebarNavContribution {
   /** Codicon name, e.g. `'project'`. */

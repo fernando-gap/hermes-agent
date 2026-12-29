@@ -292,6 +292,7 @@ function onEventsFrame(scope: string, slug: string, data: unknown, selectedSlug 
 
   if (events?.length) {
     changed(boardKeyPrefix(scope))
+    changed(workerChatsKey(scope))
     // Any event can change a board's card count — keep the switcher badge honest.
     changed(boardsKey(scope))
 
@@ -552,6 +553,11 @@ export const fetchTask = async (id: string) => {
 
 /** Worker stdout/stderr tail (last 16 KiB — plenty for the drawer). */
 export const fetchLog = (id: string) => call<WorkerLog>(withBoard(`/tasks/${id}/log`, { tail: '16384' }))
+
+export const workerChatsKey = (scope: string) => ['kanban', 'worker-chats', scope] as const
+
+export const fetchWorkerChats = () =>
+  call<{ chats: { session_id: string; title: string; profile: string; board: string }[] }>('/workers/chats')
 
 export const fetchBoards = () => call<BoardsResponse>('/boards')
 

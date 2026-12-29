@@ -1584,6 +1584,7 @@ export {
   type ProfileGroupRoute,
   type RouteContribution,
   ROUTES_AREA,
+  SIDEBAR_CHATS_AREA,
   SIDEBAR_NAV_AREA,
   SIDEBAR_PROFILE_GROUP_HEADER_AREA,
   type SidebarNavContribution,

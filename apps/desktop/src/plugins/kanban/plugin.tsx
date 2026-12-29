@@ -22,6 +22,7 @@ import {
   type PaletteContribution,
   type RouteContribution,
   ROUTES_AREA,
+  SIDEBAR_CHATS_AREA,
   SIDEBAR_NAV_AREA,
   type SidebarNavContribution,
   STATUSBAR_AREAS,
@@ -34,6 +35,7 @@ import { $boardSlug, bindApi, fetchStats, statsKey, useKanbanScope } from './api
 import { KanbanBoardPage } from './board'
 import { KANBAN_LOCALES } from './i18n'
 import { $newTaskLane, useKanban } from './ui'
+import { WorkerChats } from './worker-chats'
 
 // Live "N running / ready" pill — one glance at fleet activity from anywhere,
 // clicks through to the board. Reads the per-status counts (`/stats`), not the
@@ -112,6 +114,11 @@ const plugin: HermesPlugin = {
         area: ROUTES_AREA,
         data: { path: '/kanban' } satisfies RouteContribution,
         render: () => <KanbanBoardPage />
+      },
+      {
+        id: 'worker-chats',
+        area: SIDEBAR_CHATS_AREA,
+        render: () => <WorkerChats />
       },
       {
         id: 'count',

@@ -1417,3 +1417,23 @@ def test_ws_events_for_archived_board_does_not_recreate_it(tmp_path, monkeypatch
         "/api/plugins/kanban/events?token=secret-xyz&board=alive"
     ) as ws:
         assert ws is not None
+
+
+def test_worker_chats_follow_current_attempt_across_boards(client):
+    path = "/api/plugins/kanban/workers/chats"
+    kb.create_board("research")
+    with contextlib.closing(kbc.connect(board="research")) as conn:
+        tid = kb.create_task(conn, title="Review totals", assignee="analyst")
+        kb.recompute_ready(conn)
+        task = kb.claim_task(conn, tid)
+        with kb.write_txn(conn):
+            kb._append_event(conn, tid, "owner_admitted", {"session_id": "old"}, run_id=None)
+        assert client.get(path).json() == {"chats": []}
+        with kb.write_txn(conn):
+            kb._append_event(conn, tid, "owner_admitted", {"session_id": "live", "db": "private"},
+                             run_id=task.current_run_id)
+        chats = client.get(path).json()["chats"]
+        assert chats == [{"session_id": "live", "profile": "analyst", "title": "Review totals",
+                          "board": "research", "started_at": kb.latest_run(conn, tid).started_at}]
+        kb.complete_task(conn, tid, summary="Reviewed")
+        assert client.get(path).json() == {"chats": []}
