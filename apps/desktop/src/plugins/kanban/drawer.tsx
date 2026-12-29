@@ -716,15 +716,22 @@ function FeedTabs({
 }
 
 function workerSession(detail?: KanbanTaskDetail) {
-  const run = detail?.task.current_run_id
+  if (!detail || !['running', 'done'].includes(detail.task.status)) return null
 
-  if (!detail || detail.task.status !== 'running' || run == null) return null
+  // Runs arrive oldest first. Completion clears current_run_id and the assignee can change.
+  const running = detail.task.status === 'running'
+  const runId = running ? detail.task.current_run_id : detail.runs.at(-1)?.id
 
-  const payload = detail.events.find(event => event.kind === 'owner_admitted' && event.run_id === run)?.payload
+  if (runId == null) return null
 
-  return payload && typeof payload === 'object' && 'session_id' in payload && typeof payload.session_id === 'string'
-    ? payload.session_id
-    : null
+  const run = detail.runs.find(item => String(item.id) === String(runId))
+  const payload = detail.events.find(
+    event => event.kind === 'owner_admitted' && event.run_id === Number(runId)
+  )?.payload
+  const saved = typeof run?.metadata === 'object' ? run.metadata?.worker_session_id : undefined
+  const id = payload && typeof payload === 'object' && 'session_id' in payload ? payload.session_id : saved
+
+  return typeof id === 'string' && id ? { id, profile: run?.profile || detail.task.assignee || 'default' } : null
 }
 
 export function TaskDrawer({
@@ -752,12 +759,12 @@ export function TaskDrawer({
       state.data?.task.status === 'running' && !workerSession(state.data) ? 3_000 : 30_000
   })
 
-  const sessionId = workerSession(detail)
+  const worker = workerSession(detail)
   const openWorker = useMutation({
     mutationFn: async () => {
-      if (!sessionId || !host.openSession || !routedToScope({ queryKey: taskKey(scope, slug, id!) })) return
+      if (!worker || !host.openSession || !routedToScope({ queryKey: taskKey(scope, slug, id!) })) return
 
-      await openWorkerChat(sessionId, detail?.task.assignee || 'default', 'tab')
+      await openWorkerChat(worker.id, worker.profile, 'tab')
       onClose()
     },
     onError: err => host.notify({ kind: 'error', message: errText(err) })
@@ -958,13 +965,13 @@ export function TaskDrawer({
             <div className="flex min-h-0 flex-1">
               <div className="min-w-0 flex-1 overflow-y-auto px-5 pb-5">
                 <div className="flex flex-col gap-5">
-                  {sessionId && typeof host.openSession === 'function' && (
+                  {worker && typeof host.openSession === 'function' && (
                     <div className="flex items-center gap-3">
                       <Button disabled={openWorker.isPending} onClick={() => openWorker.mutate()} size="sm">
                         <Codicon name="comment-discussion" />
                         {k.openWorkerChat}
                       </Button>
-                      <span className="text-xs text-(--ui-text-secondary)">{k.workerChatHint}</span>
+                      {running && <span className="text-xs text-(--ui-text-secondary)">{k.workerChatHint}</span>}
                     </div>
                   )}
                   {task.status === 'ready' && !task.assignee && !defaultAssignee && (

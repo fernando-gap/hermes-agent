@@ -106,6 +106,28 @@ function openDrawer() {
 }
 
 describe('worker chat', () => {
+  it('opens the last completed attempt under its original profile without live controls in the drawer', async () => {
+    const open = vi.spyOn(host, 'openSession').mockResolvedValue(undefined)
+
+    try {
+      detail = {
+        ...legacyDetail,
+        task: { ...legacyDetail.task, status: 'done', current_run_id: null, assignee: 'someone-else' },
+        runs: [
+          { id: 1, profile: 'first', status: 'failed' },
+          { id: 2, profile: 'analyst', status: 'done', metadata: { worker_session_id: 'final' } }
+        ],
+        events: [{ id: 1, run_id: 1, kind: 'owner_admitted', created_at: 0, payload: { session_id: 'old' } }]
+      }
+      openDrawer()
+      fireEvent.click(await screen.findByRole('button', { name: en.openWorkerChat }))
+      expect(screen.queryByText(en.workerChatHint)).toBeNull()
+      await waitFor(() => expect(open).toHaveBeenCalledWith('final', expect.objectContaining({ profile: 'analyst' })))
+    } finally {
+      open.mockRestore()
+    }
+  })
+
   it('reopens the same worker from Chats and removes it when the run ends', async () => {
     const open = vi.spyOn(host, 'openSession').mockResolvedValue(undefined)
 
