@@ -1205,6 +1205,11 @@ class AuthorityConnection:
                           and staged_key not in self._admitted_staged)
         consumed_staged = list(submission.payload.get('attachments') or ()) if records_staged else []
         self.authority.authorize(self.actor, ref, 'session:submit')
+        from gateway.session_policy import policy_for_source
+        source = self.authority.sessions[ref.session_id].source
+        if getattr(policy_for_source(self.authority.runner, source), 'kanban_json', None):
+            # A fresh admission would replay the dispatcher on its original claim.
+            raise AuthorityRefusal('unsupported_control', detail='Use /steer while the Kanban worker is running.')
         from gateway.session_inbox import continue_if_inbox
         await continue_if_inbox(self, ref)  # a finished inbox run becomes this client's chat, once
         from gateway.session_cron_fork import note_reply_client

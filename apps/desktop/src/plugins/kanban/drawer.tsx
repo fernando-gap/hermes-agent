@@ -714,6 +714,18 @@ function FeedTabs({
   )
 }
 
+function workerSession(detail?: KanbanTaskDetail) {
+  const run = detail?.task.current_run_id
+
+  if (!detail || detail.task.status !== 'running' || run == null) return null
+
+  const payload = detail.events.find(event => event.kind === 'owner_admitted' && event.run_id === run)?.payload
+
+  return payload && typeof payload === 'object' && 'session_id' in payload && typeof payload.session_id === 'string'
+    ? payload.session_id
+    : null
+}
+
 export function TaskDrawer({
   columns,
   id,
@@ -735,7 +747,25 @@ export function TaskDrawer({
     enabled: query => !!id && routedToScope(query),
     queryFn: () => fetchTask(id!),
     queryKey: taskKey(scope, slug, id ?? ''),
-    refetchInterval: 30_000
+    refetchInterval: ({ state }) =>
+      state.data?.task.status === 'running' && !workerSession(state.data) ? 3_000 : 30_000
+  })
+
+  const sessionId = workerSession(detail)
+  const openWorker = useMutation({
+    mutationFn: async () => {
+      if (!sessionId || !host.openSession || !routedToScope({ queryKey: taskKey(scope, slug, id!) })) return
+
+      await host.openSession(sessionId, {
+        profile: detail?.task.assignee || 'default',
+        intent: 'tab',
+        awaitHydration: true,
+        forceResume: true,
+        keepAllProfilesScope: true
+      })
+      onClose()
+    },
+    onError: err => host.notify({ kind: 'error', message: errText(err) })
   })
 
   const task = detail?.task
@@ -933,6 +963,15 @@ export function TaskDrawer({
             <div className="flex min-h-0 flex-1">
               <div className="min-w-0 flex-1 overflow-y-auto px-5 pb-5">
                 <div className="flex flex-col gap-5">
+                  {sessionId && typeof host.openSession === 'function' && (
+                    <div className="flex items-center gap-3">
+                      <Button disabled={openWorker.isPending} onClick={() => openWorker.mutate()} size="sm">
+                        <Codicon name="comment-discussion" />
+                        {k.openWorkerChat}
+                      </Button>
+                      <span className="text-xs text-(--ui-text-secondary)">{k.workerChatHint}</span>
+                    </div>
+                  )}
                   {task.status === 'ready' && !task.assignee && !defaultAssignee && (
                     <Callout title={k.readyUnassignedTitle} tone={SEVERITY_TONE.warning}>
                       <p className="text-[0.6875rem] leading-relaxed text-(--ui-text-secondary)">

@@ -311,6 +311,7 @@ class WorkerControls:
         self.channel, self.route = channel, route
         self.stream = stream if stream is not None else sys.stdin.buffer
         self.agent = None
+        self.card_agent = None
         self.stopped = threading.Event()
         self.finish = threading.Event()
         self.finish_persisted = threading.Event()
@@ -373,6 +374,18 @@ class WorkerControls:
             if frame == {'type': 'finish'}:
                 self.finish.set()
                 return
+            if (frame.get('type') in ('steer', 'redirect') and set(frame) == {'type', 'text', 'submission'}
+                    and isinstance(frame['text'], str) and len(frame['text']) <= 16384
+                    and isinstance(frame['submission'], str)):
+                agent = self.card_agent
+                accepted = False
+                if agent is not None and not self.stopped.is_set():
+                    try:
+                        accepted = getattr(agent, frame['type'])(frame['text'], submission=frame['submission'])
+                    except Exception:
+                        logger.exception('Kanban correction failed')
+                self.channel.send('correction_ack', submission=frame['submission'], accepted=bool(accepted))
+                continue
             include = frame.pop('include', None) if frame.get('type') == 'approval' else None
             if (set(frame) != {'type', 'prompt_id', 'value'} or frame['type'] not in {'approval', 'clarify'}
                     or not isinstance(frame['prompt_id'], str) or not isinstance(frame['value'], str)
@@ -428,8 +441,8 @@ class WorkerControls:
         One owner prompt per question, stopping at the first that is interrupted or unanswered;
         an empty answer is a skip (``None``), as on the other surfaces. A finite turn (``chat -q`` /
         ``-z``, bound by worker_turn_scope) answers headless at once: its viewer cannot answer."""
-        from gateway.session_finite import finite_clarify_reply, finite_turn_required
-        if finite_turn_required() is True:
+        from gateway.session_finite import finite_clarify_reply, headless_finite_turn
+        if headless_finite_turn():
             return finite_clarify_reply()
         answers = {}
         reply = {'answers': answers, 'outcome': 'submitted'}
@@ -654,8 +667,14 @@ def execute(frame, channel, controls_in=None):
             before = (getattr(agent, 'session_prompt_tokens', 0) or 0,
                       getattr(agent, 'session_completion_tokens', 0) or 0)
             # Most failed results name no provider or model; the owner's error card needs the agent's.
-            result = {'provider': getattr(agent, 'provider', None), 'model': getattr(agent, 'model', None),
-                      **run_worker_turns(agent, frame, history)}
+            if policy.kanban_json and json.loads(policy.request_json).get('card_controls_v1') is True:
+                controls.card_agent = agent
+                channel.send('card_controls_ready')
+            try:
+                result = {'provider': getattr(agent, 'provider', None), 'model': getattr(agent, 'model', None),
+                          **run_worker_turns(agent, frame, history)}
+            finally:
+                controls.card_agent = None
             # A preapproved-only chat's skips happened in this process; the owner keeps the chat's report.
             from approval.preapproved import export as export_preapproved_skipped
             if (skipped_report := export_preapproved_skipped(route)) is not None:

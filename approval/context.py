@@ -315,11 +315,11 @@ def _is_single_query_approval_context() -> bool:
     carries the same fact as the submission's ``finite`` flag (``hermes -z`` / ``chat -q``
     over the daemon): the viewer detaches on the first prompt, so nobody answers there either."""
     try:
-        from gateway.session_finite import finite_turn_required
+        from gateway.session_finite import headless_finite_turn
     except ImportError:  # install without the gateway package: no admitted turn to carry the flag
         pass
     else:
-        if finite_turn_required() is True:
+        if headless_finite_turn():
             return True
     return is_truthy_value(_session_env("HERMES_SINGLE_QUERY_SESSION"))
 

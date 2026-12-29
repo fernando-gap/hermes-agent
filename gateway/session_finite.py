@@ -25,6 +25,17 @@ _unattended_turn = ContextVar('unattended_turn', default=False)
 _hermes_launched_turn = ContextVar('hermes_launched_turn', default=False)
 
 
+_interactive_card = ContextVar('interactive_card', default=False)
+
+
+def interactive_card_turn() -> bool:
+    return _interactive_card.get()
+
+
+def headless_finite_turn() -> bool:
+    return finite_turn_required() is True and not interactive_card_turn()
+
+
 def finite_turn_required():
     # None preserves legacy standalone CLI's marker. A bound owner turn must
     # never inherit process launch flags from another viewer.
@@ -86,7 +97,8 @@ def held_for_finite_turn(session_id: str) -> bool:
 
 
 @contextmanager
-def finite_turn_scope(finite, unattended=False, hermes_launched=False):
+def finite_turn_scope(finite, unattended=False, hermes_launched=False, *, interactive_card=False):
+    interactive_token = _interactive_card.set(interactive_card)
     token = _finite_turn.set(finite)
     unattended_token = _unattended_turn.set(bool(finite and unattended))
     launched_token = _hermes_launched_turn.set(bool(finite and hermes_launched))
@@ -108,6 +120,7 @@ def finite_turn_scope(finite, unattended=False, hermes_launched=False):
         _hermes_launched_turn.reset(launched_token)
         _unattended_turn.reset(unattended_token)
         _finite_turn.reset(token)
+        _interactive_card.reset(interactive_token)
 
 
 def admit_finite(params, *, submitter=None):

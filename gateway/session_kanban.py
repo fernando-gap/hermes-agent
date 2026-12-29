@@ -59,6 +59,13 @@ def build_kanban_policy(connection, params, config):
         goal_text='\n\n'.join(p for p in (task.title, task.body) if p), context=context,
         max_runtime_seconds=task.max_runtime_seconds, accept_hooks=True)
     context['db'] = str(path)
+    # A named worker profile may share the board with the root WebApp.
+    from gateway.webapp_listener import webapp_settings
+    settings = config.get('kanban') or {}
+    interactive = settings.get('interactive_workers') if isinstance(settings, dict) else None
+    context['interactive'] = interactive if type(interactive) is bool else (
+        webapp_settings(authority.profile_id, document=config).enabled or webapp_settings(kb.kanban_home()).enabled
+    )
     request = json.loads(policy.request_json)
     request.update(source='kanban', board=board, task_id=task.id, run_id=task.current_run_id)
     return replace(policy, source='kanban', platform='cli', toolsets=tuple(sorted(set(policy.toolsets) | {'kanban'})),
@@ -148,8 +155,7 @@ async def run_task(connection, params):
     from gateway.session_runtime_workers import tracked_write
     await tracked_write(authority, admit_claim)
     await connection.resume(ref, {})
-    # Finite like the `chat -q` worker it replaced: nobody can answer an approval or clarify in a
-    # card (approvals.single_query_mode applies). Never unattended: that is `-z`'s auto-approval.
+    # Keep finite process lifetime even when the WebApp can answer prompts.
     # A retry of an attempt admitted before cards were finite resubmits its committed payload,
     # so the store returns the original receipt instead of admission_conflict.
     committed = None if saved is None else await asyncio.to_thread(store.admissions.find,

@@ -11,6 +11,8 @@ import { useMemo } from 'react'
 type KanbanMessages = {
   nav: string
   openBoard: string
+  openWorkerChat: string
+  workerChatHint: string
   /** Command label — shows in the ⌘K palette AND as the keybind panel row,
    *  so it carries the "Kanban: " prefix the palette convention wants. */
   newTaskCommand: string
@@ -266,6 +268,8 @@ type KanbanMessages = {
 export const en: KanbanMessages = {
   nav: 'Kanban',
   openBoard: 'Kanban: Open board',
+  openWorkerChat: 'Open worker chat',
+  workerChatHint: 'Watch the run, answer prompts, or send /steer followed by your suggestion.',
   newTaskCommand: 'Kanban: New task',
   countTip: (running, ready) => `Kanban — ${running} running, ${ready} ready`,
   col: {
@@ -532,6 +536,8 @@ export const en: KanbanMessages = {
 const ja: KanbanMessages = {
   nav: 'カンバン',
   openBoard: 'カンバン: ボードを開く',
+  openWorkerChat: 'ワーカーのチャットを開く',
+  workerChatHint: '実行状況を確認し、質問に答えたり、/steer に続けて提案を送ったりできます。',
   newTaskCommand: 'カンバン: 新しいタスク',
   countTip: (running, ready) => `カンバン — 実行中 ${running}、待機 ${ready}`,
   col: {
@@ -797,6 +803,8 @@ const ja: KanbanMessages = {
 const zh: KanbanMessages = {
   nav: '看板',
   openBoard: '看板：打开面板',
+  openWorkerChat: '打开工作聊天',
+  workerChatHint: '查看运行进度、回应请求，或使用 /steer 发送建议。',
   newTaskCommand: '看板：新建任务',
   countTip: (running, ready) => `看板 — 运行中 ${running}、就绪 ${ready}`,
   col: {
@@ -1059,6 +1067,8 @@ const zh: KanbanMessages = {
 const zhHant: KanbanMessages = {
   nav: '看板',
   openBoard: '看板：開啟面板',
+  openWorkerChat: '開啟工作聊天',
+  workerChatHint: '查看執行進度、回應請求，或使用 /steer 傳送建議。',
   newTaskCommand: '看板：新增任務',
   countTip: (running, ready) => `看板 — 執行中 ${running}、就緒 ${ready}`,
   col: {

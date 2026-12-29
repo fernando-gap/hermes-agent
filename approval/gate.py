@@ -1844,6 +1844,11 @@ def _command_guards(command: str, env_type: str, approval_callback, has_host_acc
 
     session_key = get_current_session_key()
     findings = _command_findings(command)
+    # A dispatcher-authored run still needs consent for protected repository writes,
+    # even when its operator can now answer the prompt in the WebApp.
+    from gateway.session_finite import interactive_card_turn
+    remote = detect_remote_writes(command) if interactive_card_turn() else []
+    findings.extend((key, key) for key in remote if key not in {k for k, _ in findings})
     scopes = {key: _approval_scope(session_key, key) for key, _ in findings}
     pending = _pending_findings(findings, lambda key: scopes[key] is not None)
     if pending is None:
@@ -1862,7 +1867,7 @@ def _command_guards(command: str, env_type: str, approval_callback, has_host_acc
         # Key on the finding too (as _approval_scope does), so a detection-budget trip on a command the
         # hardline scan finished still reaches a human.
         is_cli=is_cli, is_gateway=is_gateway, is_ask=is_ask,
-        smart=approval_mode == "smart" and not unread and _SCAN_INCOMPLETE_DESCRIPTION not in keys,
+        smart=approval_mode == "smart" and not remote and not unread and _SCAN_INCOMPLETE_DESCRIPTION not in keys,
         once_only=wiped is not None,  # two identical wipes asked at once are two answers
         runs_on=env_type, boundary=lambda: card_boundary(env_type, has_host_access),
     )

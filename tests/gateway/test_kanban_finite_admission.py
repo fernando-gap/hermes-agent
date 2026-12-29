@@ -314,3 +314,118 @@ def test_a_kanban_worker_pushes_its_branch_but_never_main(kanban_owner):
 
     card = {'git push origin feature-x': True, 'git push origin main': False, 'gh pr merge 5': False}
     assert asyncio.run(scenario()) == [card, card]
+
+
+@pytest.mark.parametrize('decision', ['once', 'deny'])
+def test_webapp_worker_waits_for_gateway_approval(kanban_owner, monkeypatch, decision):
+    from approval import gate
+    from approval.context import set_current_session_key, reset_current_session_key
+    from gateway.session_authority import admission_row
+    from gateway.session_busy_controls import busy_config
+    from gateway.session_contract import SessionRef
+    from gateway.session_kanban import run_task
+    from gateway.session_managed_worker import _bootstrap, worker_turn_scope
+    from gateway.session_policy import policy_for_source
+
+    owner = kanban_owner({**_CONFIG, 'webapp': {'enabled': True}, 'approvals': {'mode': 'manual'}})
+    authority = owner.authority
+    monkeypatch.setenv('HERMES_GATEWAY_SESSION', '1')
+    asked = []
+
+    async def scenario():
+        try:
+            sid = (await run_task(owner.connection, owner.params))['session_id']
+            ref = SessionRef(authority.profile_id, sid)
+            assert (await busy_config(owner.connection, ref, {'key': 'busy'}))['value'] == 'steer'
+            row = admission_row(authority.persistence.admissions.list(session_id=sid)[0])
+            policy = policy_for_source(owner.runner, authority.sessions[sid].source)
+            frame = _bootstrap(authority, ref, row, policy, {'execution_id': 'probe', 'session_id': sid})
+            route = frame['route']
+
+            def answer(data):
+                asked.append(data['request_id'])
+                gate.resolve_gateway_approval(route, decision, request_id=data['request_id'])
+
+            token = set_current_session_key(route)
+            gate.register_gateway_notify(route, answer)
+            try:
+                with worker_turn_scope(frame):
+                    result = gate.request_tool_approval('execute_code', 'review this')
+                    assert asked and result['approved'] is (decision == 'once')
+                    assert gate.check_all_command_guards('git push origin feature-x', 'local')['approved']
+                    protected = gate.check_all_command_guards('git push origin main', 'local')
+                    assert len(asked) == 2 and protected['approved'] is (decision == 'once')
+            finally:
+                gate.unregister_gateway_notify(route)
+                reset_current_session_key(token)
+        finally:
+            await owner.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('verb,status', [('steer', 'queued'), ('redirect', 'redirected')])
+def test_kanban_correction_requires_worker_ack(kanban_owner, verb, status):
+    import io
+    import threading
+    from agent.managed_worker import WorkerControls, WorkerChannel, encode_frame, read_frame
+    from gateway.session_busy_controls import correct
+    from gateway.session_contract import SessionRef
+    from gateway.session_kanban import run_task
+    from gateway.session_managed_worker import ManagedWorker, _pump
+    from persistence.core.errors import AuthorityRefusal
+
+    owner = kanban_owner(_CONFIG)
+    authority = owner.authority
+
+    async def scenario():
+        pump = None
+        try:
+            sid = (await run_task(owner.connection, owner.params))['session_id']
+            ref = SessionRef(authority.profile_id, sid)
+            with pytest.raises(AuthorityRefusal, match='unsupported_control'):
+                await owner.connection.submit(ref, {'text': 'another run', 'submission_id': 'duplicate'})
+            worker = ManagedWorker(None)
+            authority._managed_workers = {sid: worker}
+            authority.executing[sid] = 3
+            frames = asyncio.Queue()
+
+            async def next_frame(*args, **kwargs):
+                return await frames.get()
+
+            worker.next_frame = next_frame
+            params = {'text': 'Check the totals', 'execution_generation': 3}
+            with pytest.raises(AuthorityRefusal, match='unsupported_control'):
+                await correct(owner.connection, ref, params, verb=verb)
+            frames.put_nowait({'type': 'card_controls_ready'})
+            row = {'generation': 3, 'payload': {'kanban_card_v1': owner.params}}
+            pump = asyncio.create_task(_pump(authority, ref, row, worker, None, {}))
+            await asyncio.sleep(0)
+            send = asyncio.create_task(correct(owner.connection, ref, params, verb=verb))
+            command = await asyncio.to_thread(worker.commands.get, True, 3)
+            assert not send.done()
+            received = []
+
+            def accept(text, submission):
+                received.append((text, submission))
+                return True
+
+            output = io.BytesIO()
+            controls = WorkerControls.__new__(WorkerControls)
+            controls.card_agent = SimpleNamespace(**{verb: accept})
+            controls.channel = WorkerChannel(output)
+            controls.finish = threading.Event()
+            controls.stopped = threading.Event()
+            controls._read_controls(io.BytesIO(encode_frame(command) + encode_frame({'type': 'finish'})))
+            frames.put_nowait(read_frame(io.BytesIO(output.getvalue())))
+            result = await send
+            assert result['status'] == status
+            assert received == [(params['text'], result['submission_id'])]
+            assert not worker.corrections
+        finally:
+            if pump:
+                pump.cancel()
+                await asyncio.gather(pump, return_exceptions=True)
+            await owner.close()
+
+    asyncio.run(scenario())

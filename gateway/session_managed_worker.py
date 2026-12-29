@@ -126,6 +126,8 @@ def _bootstrap(authority, ref, row, policy, scope, text=None):
     request['approval_shell_v1'] = True
     request['approval_title_v1'] = True  # and ``title``, likewise
     request['settle_timeout_v1'] = True  # and ``reason: timeout`` on a settle frame
+    if card and row['payload'].get('kanban_card_v1'):
+        request['card_controls_v1'] = True
     # This owner holds the chat's prompt-cache miss ledger between workers (``_hold_cache_miss``).
     from agent.prompt_cache_lifecycle.miss import held_state
     request[CACHE_MISS_FIELD] = held_state(authority.profile_id, scope['session_id'])
@@ -214,7 +216,9 @@ def worker_turn_scope(frame):
         enable_session_yolo(frame['route'])
     if turn.get('preapproved'):
         preapproved.enable(frame['route'])
-    with finite_turn_scope(turn['finite'], turn['unattended'], turn.get('hermes_launched') is True), \
+    card = json.loads(frame['policy'].get('kanban_json') or '{}')
+    with finite_turn_scope(turn['finite'], turn['unattended'], turn.get('hermes_launched') is True,
+                           interactive_card=card.get('interactive') is True), \
             surface_turn_scope(surface), \
             display_turn_scope(frame['scope']['execution_id'], display):
         from agent.reply_delivery import reply_admission
@@ -232,6 +236,8 @@ class ManagedWorker:
         self.worker = None
         self.write_lock = threading.Lock()
         self.commands = queue.Queue(maxsize=16)
+        self.card_generation = None
+        self.corrections = {}
         self.closed = threading.Event()
         # Owner-side activity clock: a turn with no frame past agent.gateway_timeout is wedged.
         self.last_frame_at = time.monotonic()
@@ -320,6 +326,16 @@ class ManagedWorker:
         self.stderr_drain = spawn_context_thread(drain_worker_stderr, name='managed-stderr-drain',
                                                  args=(self.process.stderr, path, self.process.pid, lambda: self.secrets))
         self.stderr_drain.start()
+
+    def correct_card(self, generation, verb, text, submission):
+        if generation != self.card_generation or self.handed_off or self.stop.is_set():
+            raise AuthorityRefusal('execution_not_ready')
+        if len(text) > 16384:
+            raise AuthorityRefusal('invalid_params')
+        future = asyncio.get_running_loop().create_future()
+        self.control({'type': verb, 'text': text, 'submission': submission})
+        self.corrections[submission] = future
+        return future
 
     def control(self, frame):
         if self.closed.is_set():
@@ -1136,6 +1152,15 @@ async def _pump(authority, ref, row, worker, process, scope):
         kind = frame.get('type')
         if kind == 'ready' and set(frame) == {'type', 'pid'} and frame['pid'] == scope['pid']:
             continue
+        if frame == {'type': 'card_controls_ready'} and row['payload'].get('kanban_card_v1'):
+            worker.card_generation = row['generation']
+            continue
+        if (kind == 'correction_ack' and isinstance(frame.get('submission'), str)
+                and type(frame.get('accepted')) is bool):
+            future = worker.corrections.get(frame['submission'])
+            if future is not None and not future.done():
+                future.set_result(frame['accepted'])
+            continue
         if kind == 'delta' and set(frame) == {'type', 'text'} and isinstance(frame['text'], str):
             authority.publish_execution(ref.session_id, row['generation'], 'message.delta', {'text': frame['text']})
             continue
@@ -1144,6 +1169,7 @@ async def _pump(authority, ref, row, worker, process, scope):
         if _schedule_outcome_frame(authority, ref, row, frame):
             continue
         if kind == 'result' and set(frame) == {'type', 'result'} and accepted is None:
+            worker.card_generation = None
             try:
                 accepted, usage = accept_result(frame['result'])
             except ValueError as exc:

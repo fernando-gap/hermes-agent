@@ -141,6 +141,9 @@ async def busy_config(connection, ref, params, *, write=False):
     if value is None:
         from gateway.session_policy import policy_for_source
         policy = policy_for_source(authority.runner, live.source)
+        # A dispatched card has one live attempt. Join it without interrupting the current tool.
+        if getattr(policy, 'kanban_json', None):
+            return {'key': 'busy', 'value': 'steer', 'scope': 'session'}
         # Main's TUI defaulted to ``queue`` (``ui-tui/src/app/useConfigSync.ts`` TUI_BUSY_DEFAULT): in a
         # full-screen composer the next prompt is authored while the agent streams, and an unintended
         # interrupt loses work. Only an explicit ``display.busy_input_mode`` overrides it; every other
@@ -371,10 +374,12 @@ async def correct(connection, ref, params, *, verb):
         if dismiss_job_suggestions(authority, ref):
             return {'status': 'rejected', 'text': params['text'], 'execution_generation': generation,
                     'authority_epoch': authority.epoch, 'delivered': False}
-        # Managed workers have a separate control channel, not a cached owner
-        # agent. Refuse explicitly instead of acknowledging undeliverable text.
-        if ref.session_id in getattr(authority, '_managed_workers', {}):
-            raise AuthorityRefusal('unsupported_control')
+        worker = getattr(authority, '_managed_workers', {}).get(ref.session_id)
+        if worker is not None:
+            if voice or getattr(worker, 'card_generation', None) != generation:
+                raise AuthorityRefusal('unsupported_control')
+            submission = uuid.uuid4().hex
+            return worker, submission, worker.correct_card(generation, verb, delivered_text, submission)
         # Accepted for this exact claim before its turn built an agent: steer_agent latches it for
         # the agent this generation adopts, never a later one.
         client = getattr(connection, 'client', None) if verb == 'steer' else None
@@ -414,6 +419,20 @@ async def correct(connection, ref, params, *, verb):
                 **({'submission_id': named['submission']} if accepted and named else {})}
 
     result = await authority.with_running_generation_async(ref.session_id, generation, apply)
+    if isinstance(result, tuple):
+        # Wait outside the generation lock so the frame pump can deliver the receipt.
+        worker, submission, receipt = result
+        try:
+            if not await asyncio.wait_for(receipt, timeout=5):
+                raise AuthorityRefusal('execution_not_ready')
+        except TimeoutError as exc:
+            raise AuthorityRefusal('worker_control_timeout') from exc
+        finally:
+            worker.corrections.pop(submission, None)
+        notify_person_joined(authority, ref, connection)
+        result = {'status': 'queued' if verb == 'steer' else 'redirected', 'text': params['text'],
+                  'execution_generation': generation, 'authority_epoch': authority.epoch,
+                  'submission_id': submission}
     if result['status'] in ('queued', 'redirected') and not voice:
         await pause_interrupted_goal(authority, ref, interrupted_at)
     return result

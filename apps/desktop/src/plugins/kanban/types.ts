@@ -97,6 +97,7 @@ export interface KanbanComment {
 }
 
 export interface KanbanEvent {
+  run_id?: null | number
   id: number
   kind: string
   payload: unknown
@@ -123,6 +124,7 @@ export interface KanbanLinkTask {
  *  `started_at`/`worker_pid`/`last_heartbeat_at` are inherited — they live on
  *  KanbanTask now that the board's liveness arc reads them. */
 export interface KanbanTaskFull extends KanbanTask {
+  current_run_id?: null | number
   result?: null | string
   created_by?: null | string
   /** Per-task worker overrides. Null/absent = the assigned profile's own

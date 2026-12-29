@@ -1,4 +1,4 @@
-import type { PluginRestOptions } from '@hermes/plugin-sdk'
+import { host, type PluginRestOptions } from '@hermes/plugin-sdk'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -99,6 +99,37 @@ function openDrawer() {
     </QueryClientProvider>
   )
 }
+
+describe('worker chat', () => {
+  it('opens only the current attempt on its assigned profile', async () => {
+    const open = vi.spyOn(host, 'openSession').mockResolvedValue(undefined)
+
+    detail = {
+      ...legacyDetail,
+      task: { ...legacyDetail.task, status: 'running', current_run_id: 2, assignee: 'research' },
+      events: [1, 2].map(id => ({
+        id,
+        run_id: id,
+        kind: 'owner_admitted',
+        created_at: 0,
+        payload: { session_id: 'worker-' + id }
+      }))
+    }
+    openDrawer()
+    fireEvent.click(await screen.findByRole('button', { name: en.openWorkerChat }))
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith(
+        'worker-2',
+        expect.objectContaining({
+          profile: 'research',
+          forceResume: true,
+          awaitHydration: true
+        })
+      )
+    )
+    open.mockRestore()
+  })
+})
 
 describe('task attachment compatibility', () => {
   it('downloads the persisted attachment through its original remote owner', async () => {

@@ -809,6 +809,12 @@ The orchestrator guidance ships in the worker's system prompt automatically — 
 
 For best results, pair it with an agent whose toolsets are restricted to board operations (`kanban`, `gateway`, `memory`) so the orchestrator literally cannot execute implementation tasks even if it tries.
 
+## Follow a worker in the WebApp
+
+Open a **Running** card and select **Open worker chat**. The button appears when the gateway assigns a session to the current attempt. You can watch tool calls and replies, answer approval and clarification requests, and send a correction while the worker runs. For example, type `/steer Check the totals against the original CSV before publishing.` The worker picks up the suggestion after its current tool batch. A card comment stays on the board.
+
+New attempts use interactive prompts when the worker profile or shared board home has `webapp.enabled: true`. An unanswered prompt can delay the worker until it times out. Set `kanban.interactive_workers: false` in the worker profile to keep headless approvals, or set it to `true` to enable prompts for a separately hosted UI. Existing attempts keep their launch settings.
+
 ## Dashboard (GUI)
 
 The `/kanban` CLI and slash command are enough to run the board headlessly, but a visual board is often the right interface for humans-in-the-loop: triage, cross-agent supervision, reading comment threads, and dragging cards between columns. Hermes ships this as a **bundled dashboard plugin** at `plugins/kanban/` — not a core feature, not a separate service — following the model laid out in [Extending the Dashboard](./extending-the-dashboard).
