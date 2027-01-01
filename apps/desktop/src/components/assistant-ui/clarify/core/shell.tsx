@@ -7,9 +7,13 @@ import type { MessageQuestion } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 
 // field-sizing on top of Textarea's shared chrome; kill min-h-16 for one-liners.
-export const CLARIFY_TEXTAREA_CLASS = 'field-sizing-content max-h-40 min-h-0 resize-none'
+export const CLARIFY_TEXTAREA_CLASS = 'field-sizing-content max-h-40 min-h-0 resize-none whitespace-pre-wrap wrap-anywhere'
 
-export const CLARIFY_SHELL_CLASS = `${WIDGET_SHELL_CLASS} text-[length:var(--conversation-text-font-size)] text-(--ui-text-primary)`
+export const CLARIFY_SHELL_CLASS = `${WIDGET_SHELL_CLASS} min-w-0 grid-cols-1 whitespace-normal wrap-anywhere text-[length:var(--conversation-text-font-size)] text-(--ui-text-primary)`
+
+// Keep code indentation but let long paths wrap within the question column.
+export const CLARIFY_MARKDOWN_CLASS =
+  'min-w-0 flex-1 whitespace-normal wrap-anywhere [&_code]:whitespace-pre-wrap [&_code]:wrap-anywhere [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere [&_p]:whitespace-pre-line'
 
 export const CLARIFY_ICON_CLASS = 'mt-px size-4 shrink-0 text-(--ui-text-tertiary)'
 

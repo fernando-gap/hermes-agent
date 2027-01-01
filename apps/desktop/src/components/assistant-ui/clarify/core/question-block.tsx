@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import type { ClarifyQuestion } from '@/store/clarify'
 
 import { ChoiceButton, KeyBadge, letterFor, OPTION_ROW_CLASS } from './choice-row'
-import { CLARIFY_TEXTAREA_CLASS } from './shell'
+import { CLARIFY_MARKDOWN_CLASS, CLARIFY_TEXTAREA_CLASS } from './shell'
 
 interface QuestionBlockProps {
   cursor: null | number
@@ -47,13 +47,13 @@ export function QuestionBlock({
 
   return (
     <div
-      className="grid gap-1"
+      className="grid min-w-0 grid-cols-1 gap-1"
       data-clarify-batch-question={question.qid}
       onFocus={onActivate}
       onPointerDown={onActivate}
     >
       <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1 overflow-x-auto break-words [&_p]:whitespace-pre-line">
+        <div className={CLARIFY_MARKDOWN_CLASS}>
           <MessageTextContent media={false} previewOnly text={question.question} />
         </div>
         {choices.length > 0 ? (
@@ -67,7 +67,7 @@ export function QuestionBlock({
       </div>
 
       {choices.length > 0 ? (
-        <div className="grid gap-px" role="group">
+        <div className="grid min-w-0 grid-cols-1 gap-px" role="group">
           {choices.map((choice, index) => (
             <ChoiceButton
               active={cursor === index}

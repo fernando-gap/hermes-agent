@@ -19,7 +19,7 @@ export function ClarifyConfirmBar({
   const copy = t.assistant.clarify
 
   return (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex flex-wrap items-center justify-end gap-1">
       <Button disabled={disabled} onClick={onSkip} size="xs" type="button" variant="text">
         {copy.skip}
       </Button>

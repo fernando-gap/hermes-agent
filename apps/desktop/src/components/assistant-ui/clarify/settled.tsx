@@ -8,7 +8,7 @@ import { useI18n } from '@/i18n'
 import { CircleLetterA, MessageQuestion } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 
-import { ClarifyLine, ClarifyShell } from './core/shell'
+import { CLARIFY_MARKDOWN_CLASS, ClarifyLine, ClarifyShell } from './core/shell'
 import { readClarifyResult } from './parse'
 
 /** Settled batch card: every question with its locked (or absent) answer. */
@@ -31,10 +31,10 @@ export function ClarifyToolSettled(props: ToolCallMessagePartProps) {
         const blank = !answer.trim()
 
         return (
-          <div className="grid gap-1" key={`${index}-${row.question ?? ''}`}>
+          <div className="grid min-w-0 grid-cols-1 gap-1" key={`${index}-${row.question ?? ''}`}>
             {row.question ? (
               <ClarifyLine icon={MessageQuestion}>
-                <div className="min-w-0 flex-1 overflow-x-auto break-words [&_p]:whitespace-pre-line">
+                <div className={CLARIFY_MARKDOWN_CLASS}>
                   <MessageTextContent media={false} previewOnly text={row.question} />
                 </div>
               </ClarifyLine>

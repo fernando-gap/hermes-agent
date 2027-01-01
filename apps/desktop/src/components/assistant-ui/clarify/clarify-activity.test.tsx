@@ -10,7 +10,10 @@ import { $activeSessionId } from '@/store/session'
 
 import { ClarifyTool } from './index'
 
-vi.mock('@assistant-ui/react', () => ({ useAuiState: () => true }))
+vi.mock('@assistant-ui/react', async importActual => ({
+  ...(await importActual<typeof import('@assistant-ui/react')>()),
+  useAuiState: () => true
+}))
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
 
