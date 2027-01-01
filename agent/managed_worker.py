@@ -306,6 +306,7 @@ class WorkerControls:
     tells_timeout = False
     # Set when the owner reads ``title``. An owner still running the version before an update refuses the frame.
     takes_title = False
+    takes_clarify_form = False
 
     def __init__(self, channel, route, stream=None):
         self.channel, self.route = channel, route
@@ -446,18 +447,25 @@ class WorkerControls:
             return finite_clarify_reply()
         answers = {}
         reply = {'answers': answers, 'outcome': 'submitted'}
-        for entry in questions:
-            answer = self._ask(entry['question'], entry['choices'], entry['multi_select'])
+        for index, entry in enumerate(questions):
+            form = questions if self.takes_clarify_form and index == 0 and len(questions) > 1 else None
+            answer = self._ask(entry['question'], entry['choices'], entry['multi_select'], form_questions=form)
             if answer is _INTERRUPTED:
                 reply['outcome'] = 'cancelled'
                 break
             if answer is None:
                 reply['outcome'] = 'timed_out'
                 break
+            if form:
+                from gateway.session_clarify_batch import form_answers
+                result = form_answers(answer, questions)
+                if result is not None:
+                    answers.update(result)
+                    break
             answers[entry['qid']] = answer.strip() or None
         return reply
 
-    def _ask(self, question, choices, multi_select):
+    def _ask(self, question, choices, multi_select, form_questions=None):
         import uuid
         from approval.clarify_gateway import get_clarify_timeout
         timeout = get_clarify_timeout()  # the frozen worker config; <= 0 is unlimited, as on every surface
@@ -469,7 +477,8 @@ class WorkerControls:
             self.clarifications[prompt_id] = state
         try:
             self.channel.send('clarify', prompt_id=prompt_id, question=question,
-                              choices=list(choices or []), multi_select=bool(multi_select))
+                              choices=list(choices or []), multi_select=bool(multi_select),
+                              **({'form_questions': form_questions} if form_questions else {}))
             state['event'].wait(timeout if timeout > 0 else None)
             return state['answer']
         finally:
@@ -609,6 +618,7 @@ def execute(frame, channel, controls_in=None):
     controls.tags_shell = request.get('approval_shell_v1') is True
     controls.tells_timeout = request.get('settle_timeout_v1') is True
     controls.takes_title = request.get('approval_title_v1') is True
+    controls.takes_clarify_form = request.get('clarify_form_v1') is True
     register_gateway_notify(frame['route'], controls.approval)
     agent = None
     turn_done = threading.Event()  # ends forward_activity

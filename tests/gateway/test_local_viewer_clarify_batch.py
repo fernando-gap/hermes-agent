@@ -93,3 +93,58 @@ def test_a_cli_source_turn_the_classic_cli_did_not_submit_keeps_one_card_per_que
         reply = runner._clarify_callback_sync(QUESTIONS)
     assert asked == ['colour?', 'size?']
     assert reply == {'answers': {'q0': 'blue', 'q1': 'blue'}, 'outcome': 'submitted'}
+
+
+def test_native_form_returns_revised_answers_without_a_second_prompt(monkeypatch):
+    from gateway import run_turn_runner
+    monkeypatch.setattr(run_turn_runner, '_finite_viewer_turn', lambda: False)
+    runner = run_turn_runner.TurnRunner.__new__(run_turn_runner.TurnRunner)
+    runner._ctx = _turn()[0]._ctx
+    runner._approval_owner = _turn()[0]._approval_owner
+    calls = []
+
+    def answer(*args, form_questions, **kwargs):
+        calls.append(form_questions)
+        return 'hermes-clarify-v1:["red","small"]', True
+
+    runner._ask_clarify_question = answer
+    assert runner._clarify_callback_sync(QUESTIONS) == {
+        'answers': {'q0': 'red', 'q1': 'small'}, 'outcome': 'submitted'}
+    assert calls == [QUESTIONS]
+
+
+def test_managed_worker_form_includes_skipped_questions(monkeypatch):
+    from agent.managed_worker import WorkerControls
+    from gateway import session_finite
+    monkeypatch.setattr(session_finite, 'headless_finite_turn', lambda: False)
+    controls = WorkerControls.__new__(WorkerControls)
+    controls.takes_clarify_form = True
+    calls = []
+
+    def answer(*args, form_questions):
+        calls.append(form_questions)
+        return 'hermes-clarify-v1:[null,"large"]'
+
+    controls._ask = answer
+    assert controls.clarify(QUESTIONS) == {'answers': {'q0': None, 'q1': 'large'}, 'outcome': 'submitted'}
+    assert calls == [QUESTIONS]
+
+
+def test_managed_prompt_publishes_the_set_and_accepts_one_response():
+    from gateway.session_events import SessionEvents
+    from gateway.session_managed_worker import _prompt_frame
+    from gateway.session_pending_controls import PendingControls
+    controls = PendingControls(SessionEvents())
+    ref = SimpleNamespace(session_id='s1')
+    authority = SimpleNamespace(sessions={'s1': SimpleNamespace(controls=controls)},
+                                register_clarify=controls.register_clarify)
+    responses = []
+    worker = SimpleNamespace(respond=lambda *args: responses.append(args))
+    frame = dict(type='clarify', prompt_id='c1', question='colour?', choices=['red', 'blue'],
+                 multi_select=False, form_questions=QUESTIONS)
+    assert _prompt_frame(authority, ref, {'generation': 1}, worker, frame)
+    prompt = controls.pending['c1'][1]
+    assert [q['question'] for q in prompt['form_questions']] == ['colour?', 'size?']
+    value = 'hermes-clarify-v1:["red","large"]'
+    controls.respond('s1', 1, 'c1', {'answer': value}, kind='clarify')
+    assert responses == [('clarify', 'c1', value)]

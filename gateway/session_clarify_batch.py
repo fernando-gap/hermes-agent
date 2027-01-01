@@ -41,3 +41,19 @@ def ask_clarify_batch(turn, questions) -> dict:
     # that carried answers is ``submitted``; a cancel-all or error is ``cancelled``).
     outcome = result.get("outcome") if result.get("outcome") in ("submitted", "timed_out", "cancelled") else "cancelled"
     return {"answers": clean, "outcome": outcome}
+
+
+def form_answers(raw, questions):
+    """A native card may answer the entire set. Older viewers send a plain first answer."""
+    import json
+
+    if not isinstance(raw, str) or not raw.startswith("hermes-clarify-v1:"):
+        return None
+    try:
+        values = json.loads(raw.split(":", 1)[1])
+    except (ValueError, RecursionError):
+        return None
+    if (not isinstance(values, list) or len(values) != len(questions)
+            or any(value is not None and not isinstance(value, str) for value in values)):
+        return None
+    return {q["qid"]: value for q, value in zip(questions, values)}

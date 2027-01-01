@@ -382,6 +382,7 @@ const clarify: Handler = ctx => {
   }
 
   parkClarify(ctx, {
+    ...(p.nativeForm === true ? { nativeForm: true } : {}),
     lockedAnswers,
     questions,
     receivedAt: Date.now() / 1000,

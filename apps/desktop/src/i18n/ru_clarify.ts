@@ -11,6 +11,8 @@ export const ruClarify: Partial<ClarifyCopy> = {
   skip: 'Пропустить',
   skipped: 'Пропущено',
   noAnswer: 'Нет ответа',
+  previousQuestion: 'Предыдущий вопрос',
+  nextQuestion: 'Следующий вопрос',
   confirmAndContinueLabel: 'Подтвердить и продолжить',
   singleSelectHint: 'Выберите один',
   multiSelectHint: 'Выберите все подходящие',

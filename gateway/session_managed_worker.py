@@ -125,6 +125,7 @@ def _bootstrap(authority, ref, row, policy, scope, text=None):
     # This owner reads ``shell_masked`` on an approval frame (an older one refuses the unknown field).
     request['approval_shell_v1'] = True
     request['approval_title_v1'] = True  # and ``title``, likewise
+    request['clarify_form_v1'] = True
     request['settle_timeout_v1'] = True  # and ``reason: timeout`` on a settle frame
     if card and row['payload'].get('kanban_card_v1'):
         request['card_controls_v1'] = True
@@ -549,7 +550,13 @@ def _prompt_frame(authority, ref, row, worker, frame):
             raise AuthorityRefusal('invalid_worker_frame')
         prompt_id = data.get('request_id')
     else:
-        if (set(frame) != {'type', 'prompt_id', 'question', 'choices', 'multi_select'}
+        form = frame.get('form_questions', [])
+        if (not isinstance(form, list) or any(
+                not isinstance(q, dict) or not isinstance(q.get('question'), str)
+                or not isinstance(q.get('choices') or [], list)
+                or any(not isinstance(c, str) for c in q.get('choices') or []) for q in form)):
+            raise AuthorityRefusal('invalid_worker_frame')
+        if (set(frame) - {'form_questions'} != {'type', 'prompt_id', 'question', 'choices', 'multi_select'}
                 or not isinstance(frame['question'], str) or not isinstance(frame['choices'], list)
                 or any(not isinstance(c, str) for c in frame['choices']) or type(frame['multi_select']) is not bool):
             raise AuthorityRefusal('invalid_worker_frame')
@@ -571,7 +578,7 @@ def _prompt_frame(authority, ref, row, worker, frame):
         authority.register_approval(ref.session_id, row['generation'], live.route, data)
     else:
         entry = SimpleNamespace(clarify_id=prompt_id, question=frame['question'], choices=frame['choices'],
-                                multi_select=frame['multi_select'], event=threading.Event())
+                                multi_select=frame['multi_select'], form_questions=form, event=threading.Event())
         authority.register_clarify(ref.session_id, row['generation'], entry)
     return True
 

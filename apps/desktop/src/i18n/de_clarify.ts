@@ -11,6 +11,8 @@ export const deClarify: Partial<ClarifyCopy> = {
   skip: 'Überspringen',
   skipped: 'Übersprungen',
   noAnswer: 'Keine Antwort',
+  previousQuestion: 'Vorherige Frage',
+  nextQuestion: 'Nächste Frage',
   confirmAndContinueLabel: 'Bestätigen und fortfahren',
   singleSelectHint: 'Eines auswählen',
   multiSelectHint: 'Alle Treffer auswählen',

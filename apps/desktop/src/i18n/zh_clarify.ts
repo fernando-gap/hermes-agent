@@ -11,6 +11,8 @@ export const zhClarify: Partial<ClarifyCopy> = {
   skip: '跳过',
   skipped: '已跳过',
   noAnswer: '未回答',
+  previousQuestion: '上一题',
+  nextQuestion: '下一题',
   confirmAndContinueLabel: '确认并继续',
   singleSelectHint: '选一个',
   multiSelectHint: '可多选',

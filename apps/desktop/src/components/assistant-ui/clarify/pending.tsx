@@ -12,6 +12,7 @@ import {
   type ClarifyQuestion,
   type ClarifyRequest,
   clearClarifyRequest,
+  encodeClarifyForm,
   finalizeClarify,
   registerClarifyStage,
   skipClarify
@@ -197,7 +198,7 @@ export function ClarifyToolPending({
   const answeredCount = questions.filter(q => stagedAnswer(q) !== null).length
   const canConfirm = answeredCount > 0
 
-  // Room prompts are single questions owned by a particular member. They must
+  // Room prompts are owned by a particular member. They must
   // never register with, clear or answer the foreground session's prompt store.
   const answerRoom = useCallback(async (answer: string) => {
     if (!onRoomAnswer) {return}
@@ -212,8 +213,8 @@ export function ClarifyToolPending({
   }, [copy, onRoomAnswer])
 
   const confirmAll = useCallback(async () => {
-    if (onRoomAnswer && questions.length === 1) {
-      const answer = stagedAnswer(questions[0])
+    if (onRoomAnswer) {
+      const answer = questions.length > 1 ? encodeClarifyForm(questions.map(stagedAnswer)) : stagedAnswer(questions[0])
       if (answer !== null) {await answerRoom(answer)}
       return
     }
@@ -291,11 +292,11 @@ export function ClarifyToolPending({
       return
     }
 
-    if (onRoomAnswer) {return answerRoom('')}
+    if (onRoomAnswer) {return answerRoom(questions.length > 1 ? encodeClarifyForm(questions.map(() => null)) : '')}
     onAnswered()
     // A response with no `answers` is the cancel-all (the plain Esc path).
     skipClarify(request)
-  }, [answerRoom, onAnswered, onRoomAnswer, request])
+  }, [answerRoom, onAnswered, onRoomAnswer, questions, request])
 
   const handleSubmit = useCallback(
     (event: FormEvent<HTMLFormElement>) => {
@@ -362,6 +363,7 @@ export function ClarifyToolPending({
   }, [hasQuestions])
 
   // Keep keyboard navigation inside the card without scrolling past the opening question on mount.
+  const navigating = useRef(false)
   const previousCursor = useRef([keys.activeQuestion, keys.cursorRow])
   useEffect(() => {
     const [question, row] = previousCursor.current
@@ -369,6 +371,12 @@ export function ClarifyToolPending({
     if (question === keys.activeQuestion && row === keys.cursorRow) return
 
     const panel = formRef.current?.querySelector<HTMLElement>('[data-clarify-scroll]')
+    if (navigating.current) {
+      navigating.current = false
+      const target = panel?.querySelectorAll<HTMLElement>('[data-clarify-batch-question]')[keys.activeQuestion]
+      if (panel && target) panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top
+      return
+    }
     const active = panel?.querySelector<HTMLElement>('[data-highlighted]')
     if (!panel || !active) return
 
@@ -437,6 +445,12 @@ export function ClarifyToolPending({
 
       {undelivered ? null : (
         <ClarifyConfirmBar
+          active={keys.activeQuestion}
+          count={questions.length}
+          onNavigate={index => {
+            navigating.current = true
+            keys.focusQuestion(index)
+          }}
           canConfirm={canConfirm}
           disabled={disabled}
           onSkip={() => void cancelAll()}

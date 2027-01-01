@@ -11,6 +11,8 @@ export const enClarify: ClarifyCopy = {
   skip: 'Skip',
   skipped: 'Skipped',
   noAnswer: 'No answer',
+  previousQuestion: 'Previous question',
+  nextQuestion: 'Next question',
   confirmAndContinueLabel: 'Confirm and continue',
   singleSelectHint: 'Pick one',
   multiSelectHint: 'Select all that apply',

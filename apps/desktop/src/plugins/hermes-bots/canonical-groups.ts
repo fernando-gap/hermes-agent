@@ -55,7 +55,7 @@ export interface CanonicalPendingAction {
   task_id: string
   execution_generation: number
   request_id?: string
-  clarify?: { question: string; choices?: string[]; multi_select?: boolean }
+  clarify?: { form_questions?: { qid: string; question: string; choices: string[]; multi_select: boolean }[]; question: string; choices?: string[]; multi_select?: boolean }
   /** The driver's view of an approval: the choices it offers and what the work would do. */
   approval?: { request_id?: string; prompt_id?: string; command?: string; description?: string; choices?: string[] }
 }

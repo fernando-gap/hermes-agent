@@ -35,12 +35,12 @@ const QUESTIONS = [
   { choices: null, multiSelect: false, qid: 'q2', question: 'Anything else?' }
 ]
 
-function renderSet(questions = QUESTIONS) {
+function renderSet(questions = QUESTIONS, nativeForm = false) {
   const request = vi.fn().mockResolvedValue({ ok: true, remaining: [] })
   rememberServerRequest({ fail: vi.fn(), id: 'request-set', method: 'clarify', params: {}, respond: vi.fn() })
   $activeSessionId.set('session-1')
   $gateway.set({ request } as never)
-  setClarifyRequest({ questions, requestId: 'request-set', sessionId: 'session-1' })
+  setClarifyRequest({ nativeForm, questions, requestId: 'request-set', sessionId: 'session-1' })
   const args = { questions: questions.map(({ choices, question }) => ({ choices, question })) }
 
   const props: ToolCallMessagePartProps = {
@@ -164,4 +164,23 @@ describe('a multi-question clarify set is one form', () => {
       })
     }
   }
+})
+
+it('revisits a native form without sending a partial answer and confirms the edited set once', async () => {
+  const request = renderSet(QUESTIONS, true)
+  const previous = screen.getByRole('button', { name: 'Previous question' })
+  const next = screen.getByRole('button', { name: 'Next question' })
+  expect(previous.hasAttribute('disabled')).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: /staging/ }))
+  fireEvent.click(next)
+  expect(next.hasAttribute('disabled')).toBe(true)
+  fireEvent.click(previous)
+  fireEvent.click(previous)
+  expect(screen.getByText('1/3')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /production/ }))
+  fireEvent.click(screen.getByRole('button', { name: /eu/ }))
+  fireEvent.change(screen.getByPlaceholderText(/Type your answer/), { target: { value: 'after 5pm' } })
+  expect(locks(request)).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: /Confirm and continue/ }))
+  await waitFor(() => expect(locks(request)).toEqual([['q0', 'hermes-clarify-v1:["production","eu","after 5pm"]']]))
 })

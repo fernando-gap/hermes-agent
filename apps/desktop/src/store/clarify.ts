@@ -16,7 +16,11 @@ export interface ClarifyQuestion {
   multiSelect: boolean
 }
 
+// Native prompts have one generation-bound answer slot for the entire form.
+export const encodeClarifyForm = (values: (string | null)[]) => 'hermes-clarify-v1:' + JSON.stringify(values)
+
 export interface ClarifyRequest {
+  nativeForm?: boolean
   requestId: string
   /** Local receipt time (Unix seconds), used to reject stale resume cleanup. */
   receivedAt?: number
@@ -233,7 +237,7 @@ export function skipClarify(request: ClarifyRequest): void {
   // leave a live card the user can answer a second time.
   clearClarifyRequest(request.requestId, request.sessionId)
 
-  respondToServerRequest(request.requestId, {})
+  respondToServerRequest(request.requestId, request.nativeForm ? { answer: encodeClarifyForm(request.questions.map(() => null)) } : {})
 
   settleClarify(request, {
     outcome: 'cancelled',
@@ -319,12 +323,16 @@ export async function finalizeClarify(
 
   // Sequential, not Promise.all: a reordered burst could close the batch with a missing answer. Each lock
   // rides the session's OWNER socket (a profile / Bot Chat switch re-points ambient elsewhere).
-  for (const question of [...held, ...open]) {
+  for (const question of request.nativeForm ? request.questions.slice(0, 1) : [...held, ...open]) {
+    const answer = request.nativeForm
+      ? encodeClarifyForm(request.questions.map(q => answers[q.qid] ?? null))
+      : answers[question.qid] ?? null
+
     reply = await requestForOwnedSession<{ status?: string }>(
       request.sessionId,
       <R>(...args: Parameters<Gateway['request']>) => gateway.request<R>(...args),
       'clarify.lock',
-      { answer: answers[question.qid] ?? null, question_id: question.qid, request_id: request.requestId }
+      { answer, question_id: question.qid, request_id: request.requestId }
     )
   }
 
@@ -385,6 +393,7 @@ function lockTypedAnswer(request: ClarifyRequest, text: string): null | Promise<
     })
   } else {
     setClarifyRequest({ ...request, lockedAnswers })
+    if (request.nativeForm) {return Promise.resolve(true)}
   }
 
   const previous = lockChains.get(request.requestId) ?? Promise.resolve(true)

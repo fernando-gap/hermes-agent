@@ -11,6 +11,8 @@ export const frClarify: Partial<ClarifyCopy> = {
   skip: 'Passer',
   skipped: 'Ignoré',
   noAnswer: 'Pas de réponse',
+  previousQuestion: 'Question précédente',
+  nextQuestion: 'Question suivante',
   confirmAndContinueLabel: 'Confirmer et continuer',
   singleSelectHint: 'Choisir une réponse',
   multiSelectHint: 'Choisir toutes les réponses qui s’appliquent',

@@ -11,6 +11,8 @@ export const esClarify: Partial<ClarifyCopy> = {
   skip: 'Omitir',
   skipped: 'Omitido',
   noAnswer: 'Sin respuesta',
+  previousQuestion: 'Pregunta anterior',
+  nextQuestion: 'Pregunta siguiente',
   confirmAndContinueLabel: 'Confirmar y continuar',
   singleSelectHint: 'Elige una',
   multiSelectHint: 'Elige todas las que correspondan',

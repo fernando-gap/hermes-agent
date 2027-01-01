@@ -374,6 +374,7 @@ class HostedRoomAuthorityRPC:
                 if question:
                     result['pending_clarify'] = {
                         'request_id': question['prompt_id'], 'question': question['question'],
+                        **({'form_questions': question['form_questions']} if question.get('form_questions') else {}),
                         'choices': question['choices'], 'multi_select': question['multi_select']}
         return result
 

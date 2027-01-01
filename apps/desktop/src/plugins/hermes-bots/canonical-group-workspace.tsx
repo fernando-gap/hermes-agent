@@ -968,7 +968,9 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
                     })
                     if (alive.current) {void refreshAfterChange().catch(e => setReadError(readFailure(e)))}
                   }}
-                  request={{ requestId: request_id, sessionId: null, questions: [{
+                  request={{ requestId: request_id, sessionId: null, questions: clarify.form_questions?.map(q => ({
+                    qid: q.qid, question: q.question, choices: q.choices.length ? q.choices : null, multiSelect: q.multi_select
+                  })) ?? [{
                     qid: request_id, question: clarify.question, choices: clarify.choices ?? null,
                     multiSelect: clarify.multi_select === true
                   }] }}

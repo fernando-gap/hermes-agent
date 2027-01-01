@@ -11,6 +11,8 @@ export const jaClarify: Partial<ClarifyCopy> = {
   skip: 'スキップ',
   skipped: 'スキップ済み',
   noAnswer: '回答なし',
+  previousQuestion: '前の質問',
+  nextQuestion: '次の質問',
   confirmAndContinueLabel: '確定して続行',
   singleSelectHint: '1つ選ぶ',
   multiSelectHint: '該当するものをすべて選択',

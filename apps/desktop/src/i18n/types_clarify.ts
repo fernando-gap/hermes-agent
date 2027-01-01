@@ -10,6 +10,8 @@ export interface ClarifyCopy {
   skip: string
   skipped: string
   noAnswer: string
+  previousQuestion: string
+  nextQuestion: string
   confirmAndContinueLabel: string
   singleSelectHint: string
   multiSelectHint: string

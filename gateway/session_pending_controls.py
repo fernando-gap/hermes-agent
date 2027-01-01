@@ -127,6 +127,12 @@ class PendingControls:
                       "question": _redact_approval_command(entry.question),
                       "choices": [_redact_approval_command(c) for c in entry.choices or []],
                       "multi_select": entry.multi_select}
+            if form := getattr(entry, 'form_questions', None):
+                prompt["form_questions"] = [
+                    {"qid": f"q{i}", "question": _redact_approval_command(q["question"]),
+                     "choices": [_redact_approval_command(c) for c in q.get("choices") or []],
+                     "multi_select": q.get("multi_select") is True}
+                    for i, q in enumerate(form)]
             if timeout_s is not None:
                 prompt["timeout_s"] = timeout_s
             prompt.update(_stamps(created_at, deadline_at))
