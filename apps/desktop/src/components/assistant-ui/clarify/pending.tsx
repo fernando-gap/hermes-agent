@@ -345,6 +345,39 @@ export function ClarifyToolPending({
     questions
   })
 
+  // Only the questions scroll. A split pane can be much shorter than the window.
+  const hasQuestions = questions.length > 0
+  useEffect(() => {
+    const form = formRef.current
+    const viewport = form?.closest<HTMLElement>('[data-slot="aui_thread-viewport"]')
+    if (!form || !viewport || typeof ResizeObserver === 'undefined') return
+
+    const resize = () => {
+      if (viewport.clientHeight) form.style.setProperty('--clarify-pane', viewport.clientHeight + 'px')
+    }
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [hasQuestions])
+
+  // Keep keyboard navigation inside the card without scrolling past the opening question on mount.
+  const previousCursor = useRef([keys.activeQuestion, keys.cursorRow])
+  useEffect(() => {
+    const [question, row] = previousCursor.current
+    previousCursor.current = [keys.activeQuestion, keys.cursorRow]
+    if (question === keys.activeQuestion && row === keys.cursorRow) return
+
+    const panel = formRef.current?.querySelector<HTMLElement>('[data-clarify-scroll]')
+    const active = panel?.querySelector<HTMLElement>('[data-highlighted]')
+    if (!panel || !active) return
+
+    const bounds = panel.getBoundingClientRect()
+    const item = active.getBoundingClientRect()
+    if (item.top < bounds.top) panel.scrollTop += item.top - bounds.top
+    else if (item.bottom > bounds.bottom) panel.scrollTop += item.bottom - bounds.bottom
+  }, [keys.activeQuestion, keys.cursorRow])
+
   const disabled = submitting || !ready
 
   if (questions.length === 0) {
@@ -371,7 +404,11 @@ export function ClarifyToolPending({
           {copy.loadingQuestion}
         </span>
       )}
-      <ClarifyShell className="grid gap-3">
+      <ClarifyShell
+        className="grid gap-3 overflow-y-auto"
+        data-clarify-scroll=""
+        style={{ maxHeight: 'max(5rem, min(55dvh, calc(var(--clarify-pane, 100dvh) - 8rem)))' }}
+      >
         <div className="flex items-start gap-2">
           <span className="flex-1 text-[0.6875rem] leading-4 text-(--ui-text-tertiary)">
             {questions.length === 1 ? copy.oneQuestion : copy.questionProgress(answeredCount, questions.length)}

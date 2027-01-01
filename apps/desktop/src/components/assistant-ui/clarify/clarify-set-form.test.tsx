@@ -72,6 +72,18 @@ describe('a multi-question clarify set is one form', () => {
     fireEvent.click(screen.getByText('production'))
   })
 
+  it('keeps the submit bar outside the scrollable questions with long code blocks', () => {
+    const code = '\n\n~~~text\n' + 'example line\n'.repeat(80) + '~~~'
+    renderSet(QUESTIONS.slice(0, 2).map(q => ({ ...q, question: q.question + code })))
+
+    const panel = screen.getByText('production').closest('[data-clarify-scroll]')
+    expect(panel?.querySelectorAll('[data-clarify-batch-question]')).toHaveLength(2)
+    const submit = screen.getByRole('button', { name: /Confirm and continue/ })
+    expect(panel?.contains(submit)).toBe(false)
+    fireEvent.click(screen.getByText('production'))
+    expect(submit.hasAttribute('disabled')).toBe(false)
+  })
+
   it('shows every question at once with one submit', () => {
     renderSet()
 
