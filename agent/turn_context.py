@@ -1696,8 +1696,7 @@ def build_turn_context(
     apply_requested_tool_rebuild(agent)
     bind_turn_tools(agent)
 
-    # Bot Mode DM tool — injected ONLY into a bot's canonical "Bot Chat" session (same
-    # gate as the protocol section); gate is session-stable, so cache-safe.
+    # Recheck Bot Mode messaging after any tool rebuild, including on resumed chats.
     try:
         from tools.message_agent_tool import ensure_message_agent_tool
 

@@ -1,9 +1,4 @@
-"""Tests for tools/message_agent_tool.py — the Bot-Chat-only ``message_agent`` tool — and its delivery in bots/dm_delivery.py.
-
-The containment contract is the headline here: the tool must exist ONLY in a
-canonical Bot Chat session on a Bot-Mode-managed install, and must refuse to
-deliver from anywhere else even if a schema leaks.
-"""
+"""Bot Mode messaging gates and delivery. Dispatch must recheck access even if a schema leaks."""
 
 import json
 import os
@@ -60,6 +55,9 @@ class _FakeSessions:
 
     def get_title(self, _sid):
         return self._title
+
+    def list_row(self, _sid):
+        return None
 
 
 class _FakePersistence:
@@ -124,8 +122,8 @@ def test_restores_allowlist_when_schema_survives_surface_refresh(tmp_path):
     "title",
     ["", "My research chat", "Group: room-abc123", "handoff-12ab34cd"],
 )
-def test_never_injects_outside_bot_chat(tmp_path, title):
-    """CLI sessions, ordinary chats, group-room member sessions: no tool."""
+def test_noncanonical_chat_requires_active_policy(tmp_path, title):
+    """A title alone cannot opt an ordinary chat into messaging."""
     home = _managed_home(tmp_path)
     agent = _FakeAgent(home, title=title)
     assert ensure_message_agent_tool(agent) is False
@@ -145,7 +143,9 @@ def test_never_injects_on_unmanaged_install(tmp_path):
 def test_config_toggle_disables_injection(tmp_path):
     home = _managed_home(tmp_path)
     agent = _FakeAgent(home, title="Bot Chat")
+    assert ensure_message_agent_tool(agent)
     agent._bot_mode_protocol = False
+    assert "error" in json.loads(message_agent_tool(target="researcher", message="hi", agent=agent))
     assert ensure_message_agent_tool(agent) is False
     assert agent.tools == []
 
@@ -321,7 +321,8 @@ def _runner_author(command):
     return json.loads(parts[marker + 2])
 
 
-def test_local_delivery_admits_canonically_and_acks(tmp_path, monkeypatch):
+@pytest.mark.parametrize("source", [None, "gui", "cli", "tui", "kanban"])
+def test_local_delivery_admits_canonically_and_acks(tmp_path, monkeypatch, source):
     calls = _capture_spawn(monkeypatch)
     # These assertions target the -p/turn-args shape; pin the entrypoint resolution
     # so the test stays hermetic across venvs that do/don't expose a sibling script.
@@ -330,7 +331,12 @@ def test_local_delivery_admits_canonically_and_acks(tmp_path, monkeypatch):
     target = home / "profiles" / "researcher"
     authority = _canonical_target(monkeypatch, target)
     monkeypatch.setattr(bot_mode_dm, "_dm_dir", lambda: tmp_path)
-    agent = _FakeAgent(home, title="Bot Chat")
+    agent = _FakeAgent(home, title="" if source else "Bot Chat")
+    if source:
+        policy = SimpleNamespace(source=source, ignore_user_config=False)
+        monkeypatch.setattr("gateway.session_policy.active_policy", lambda: policy)
+    assert ensure_message_agent_tool(agent)
+
 
     result = json.loads(
         message_agent_tool(
@@ -1344,10 +1350,12 @@ def test_poll_reply_is_persisted_as_a_delivery_row_when_the_runner_exits(tmp_pat
     import tools.terminal_tool as terminal_tool_module
     from terminal_backends.process_registry import process_registry
 
-    reply = json.dumps({"status": "settled", "reply": "PAYLOAD_SENTINEL_42", "delivery_id": "d1"})
+    policy = SimpleNamespace(source="gui", ignore_user_config=False)
+    monkeypatch.setattr("gateway.session_policy.active_policy", lambda: policy)
     procs = []
 
     def fake_terminal_tool(command, **kw):
+        reply = json.dumps({"status": "settled", "reply": "answer-" + kw["task_id"], "delivery_id": kw["task_id"]})
         popen = subprocess.Popen([sys.executable, "-c", f"import json; print({reply!r})"],
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         procs.append(process_registry.adopt_local(popen, command=command, cwd=str(tmp_path), notify_on_complete=False))
@@ -1357,19 +1365,34 @@ def test_poll_reply_is_persisted_as_a_delivery_row_when_the_runner_exits(tmp_pat
     monkeypatch.setattr(terminal_tool_module, "terminal_tool", fake_terminal_tool)
     home = _managed_home(tmp_path, teammates=("researcher",))
     _canonical_target(monkeypatch, home / "profiles" / "researcher")
-    agent = _FakeAgent(home, title="Bot Chat")
     rows = []
-    agent.persistence.messages = SimpleNamespace(
-        append=lambda session_id, message: rows.append((session_id, message)) or 1)
-
-    result = json.loads(message_agent_tool(target="researcher", message="hi", agent=agent))
-    assert result["reply_delivery"] == "poll"
+    origins = {}
+    for sid in ("first", "second"):
+        agent = _FakeAgent(home, title="Research")
+        agent.session_id = sid
+        agent.persistence.messages = SimpleNamespace(
+            append=lambda session_id, message: rows.append((session_id, message)) or 1)
+        result = json.loads(message_agent_tool(target="researcher", message="hi", agent=agent, task_id=sid))
+        assert result["reply_delivery"] == "poll"
+        origins[sid] = result["process_id"]
     deadline = time.monotonic() + 10
-    while not rows and time.monotonic() < deadline:
+    while len(rows) < 2 and time.monotonic() < deadline:
         time.sleep(0.05)
-    assert len(rows) == 1
-    session_id, message = rows[0]
-    assert (session_id, message.role) == ("sess-1", "user")
-    assert message.display_kind == "process_complete"
-    assert "PAYLOAD_SENTINEL_42" in message.content
-    assert procs[0].id in message.content
+    assert sorted(sid for sid, _ in rows) == ["first", "second"]
+    for sid, message in rows:
+        assert message.role == "user"
+        assert message.display_kind == "process_complete"
+        assert "answer-" + sid in message.content
+        assert origins[sid] in message.content
+
+
+@pytest.mark.parametrize("source", ["bot_room", "cron", "tool", "a2a", "oneshot"])
+def test_ordinary_chat_cannot_reuse_messaging_outside_owner_turn(tmp_path, monkeypatch, source):
+    agent = _FakeAgent(_managed_home(tmp_path), title="Research")
+    policy = SimpleNamespace(source="gui", ignore_user_config=False)
+    monkeypatch.setattr("gateway.session_policy.active_policy", lambda: policy)
+    assert ensure_message_agent_tool(agent)
+    policy.source = source
+    assert not ensure_message_agent_tool(agent)
+    assert not agent.tools and not agent.valid_tool_names
+    assert "Bot Chat" in json.loads(message_agent_tool(target="researcher", message="hi", agent=agent))["error"]
