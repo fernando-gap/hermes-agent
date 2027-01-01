@@ -15,7 +15,10 @@ vi.mock('@/store/gateway', async importActual => ({
   requestGatewayForAgent: vi.fn(async () => ({ ok: true }))
 }))
 
-vi.mock('@assistant-ui/react', () => ({ useAuiState: () => true }))
+vi.mock('@assistant-ui/react', async importActual => ({
+  ...(await importActual<typeof import('@assistant-ui/react')>()),
+  useAuiState: () => true
+}))
 
 afterEach(() => {
   cleanup()
@@ -59,6 +62,16 @@ const locks = (request: ReturnType<typeof vi.fn>) =>
   request.mock.calls.filter(call => call[0] === 'clarify.lock').map(call => [call[1].question_id, call[1].answer])
 
 describe('a multi-question clarify set is one form', () => {
+  it('formats question context as Markdown while keeping choices selectable', () => {
+    renderSet([{ ...QUESTIONS[0], question: '### Review\n\n**Scope**\n\n- Check `SOUL.md`\n- Record notes' }])
+
+    expect(screen.getByRole('heading', { name: 'Review' })).toBeTruthy()
+    expect(screen.getByText('Scope').closest('strong, [data-streamdown=strong]')).toBeTruthy()
+    expect(screen.getByText('SOUL.md').closest('code')).toBeTruthy()
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    fireEvent.click(screen.getByText('production'))
+  })
+
   it('shows every question at once with one submit', () => {
     renderSet()
 

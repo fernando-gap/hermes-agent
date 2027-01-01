@@ -2,6 +2,7 @@
 
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import { MessageTextContent } from '@/components/assistant-ui/markdown-text'
 import { ToolFallback } from '@/components/assistant-ui/tool/fallback'
 import { useI18n } from '@/i18n'
 import { CircleLetterA, MessageQuestion } from '@/lib/icons'
@@ -33,9 +34,9 @@ export function ClarifyToolSettled(props: ToolCallMessagePartProps) {
           <div className="grid gap-1" key={`${index}-${row.question ?? ''}`}>
             {row.question ? (
               <ClarifyLine icon={MessageQuestion}>
-                <span className="whitespace-pre-wrap font-medium leading-(--conversation-line-height)">
-                  {row.question}
-                </span>
+                <div className="min-w-0 flex-1 overflow-x-auto break-words [&_p]:whitespace-pre-line">
+                  <MessageTextContent media={false} previewOnly text={row.question} />
+                </div>
               </ClarifyLine>
             ) : null}
             <ClarifyLine icon={CircleLetterA}>

@@ -2,6 +2,7 @@
 
 import type { KeyboardEvent } from 'react'
 
+import { MessageTextContent } from '@/components/assistant-ui/markdown-text'
 import { Textarea } from '@/components/ui/textarea'
 import { useI18n } from '@/i18n'
 import { isSubmitEnter } from '@/lib/ime'
@@ -52,9 +53,9 @@ export function QuestionBlock({
       onPointerDown={onActivate}
     >
       <div className="flex items-start gap-2">
-        <span className="flex-1 whitespace-pre-wrap font-medium leading-(--conversation-line-height)">
-          {question.question}
-        </span>
+        <div className="min-w-0 flex-1 overflow-x-auto break-words [&_p]:whitespace-pre-line">
+          <MessageTextContent media={false} previewOnly text={question.question} />
+        </div>
         {choices.length > 0 ? (
           <span
             className="mt-px shrink-0 rounded-sm bg-(--chrome-action-hover) px-1 py-px text-[0.625rem] text-(--ui-text-tertiary)"

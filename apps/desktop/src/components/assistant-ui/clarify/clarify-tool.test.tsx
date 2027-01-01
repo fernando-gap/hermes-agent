@@ -44,7 +44,8 @@ vi.mock('@/store/clarify', async importActual => ({
 // the pending form force that on; the settle-shift case flips it off.
 let messageRunning = true
 
-vi.mock('@assistant-ui/react', () => ({
+vi.mock('@assistant-ui/react', async importActual => ({
+  ...(await importActual<typeof import('@assistant-ui/react')>()),
   useAuiState: () => messageRunning
 }))
 

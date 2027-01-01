@@ -30,7 +30,10 @@ vi.mock('@/store/gateway', async importActual => ({
   requestGatewayForAgent: gatewayMocks.requestGatewayForAgent
 }))
 
-vi.mock('@assistant-ui/react', () => ({ useAuiState: () => true }))
+vi.mock('@assistant-ui/react', async importActual => ({
+  ...(await importActual<typeof import('@assistant-ui/react')>()),
+  useAuiState: () => true
+}))
 
 beforeAll(() => {
   // jsdom has no Web Animations API; a demoted row's enter animation would throw.
